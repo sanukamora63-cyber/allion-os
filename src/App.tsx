@@ -1,6 +1,4 @@
-﻿import { useCallback, useState } from 'react';
-import { BootScreen } from './modules/boot/BootScreen';
-import { Dashboard } from './modules/dashboard/Dashboard';
+﻿import { Dashboard } from './modules/dashboard/Dashboard';
 import { useOtaUpdater } from './core/ota/useOtaUpdater';
 
 export function App() {
@@ -12,31 +10,17 @@ export function App() {
     dismissUpdate,
   } = useOtaUpdater();
 
-  const [revealing, setRevealing] = useState(false);
-  const [booted, setBooted] = useState(false);
-
-  const handleRevealStart = useCallback(() => setRevealing(true), []);
-  const handleComplete = useCallback(() => setBooted(true), []);
-
   const showUpdateBanner =
     !dismissed && (otaState === 'AVAILABLE' || otaState === 'DOWNLOADING' || otaState === 'ERROR');
 
   return (
-    <div className="relative w-screen h-screen bg-[#05070b] overflow-hidden">
-      <div
-        className={`w-full h-full transition-all duration-1000 ease-out ${
-          revealing || booted ? 'opacity-100 scale-100' : 'opacity-40 scale-95'
-        }`}
-      >
+    <div className="relative w-screen h-screen bg-[#05070b] text-white overflow-hidden select-none">
+      <div className="w-full h-full">
         <Dashboard />
       </div>
 
-      {!booted && (
-        <BootScreen onRevealStart={handleRevealStart} onComplete={handleComplete} />
-      )}
-
       {showUpdateBanner && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[92%] max-w-xl rounded-2xl border border-cyan-400/50 bg-[#0b1220] px-5 py-3.5 shadow-2xl flex items-center justify-between gap-4">
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[9999] w-[92%] max-w-xl rounded-2xl border border-cyan-400/60 bg-[#0b1220] px-5 py-3 shadow-2xl flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="h-3 w-3 rounded-full bg-cyan-400 animate-ping" />
             <div>
@@ -50,7 +34,7 @@ export function App() {
               <p className="text-xs text-slate-300">
                 {otaState === 'DOWNLOADING'
                   ? 'Downloading & applying new system build, please wait...'
-                  : 'New dashboard & system improvements ready to install.'}
+                  : 'Instant boot & Android 10 layout optimization ready.'}
               </p>
             </div>
           </div>
