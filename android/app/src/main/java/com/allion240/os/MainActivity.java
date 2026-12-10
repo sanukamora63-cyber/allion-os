@@ -1,14 +1,12 @@
-package com.allion240.os;
+﻿package com.allion240.os;
 
 import android.os.Bundle;
-import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(CarHardwarePlugin.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
     }
 }

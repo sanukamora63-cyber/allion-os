@@ -1,414 +1,280 @@
-import { useEffect, useRef } from 'react';
-import { useCarStore, type EngineSoundProfile } from '../store/useCarStore';
+﻿import { useEffect, useRef } from 'react';
+import { useCarStore } from '../store/useCarStore';
 
-interface SoundSpec {
-  isElectric: boolean;
-  baseHzAt1000Rpm: number;
-  maxHzAt7000Rpm: number;
-  harmonics: [number, number, number]; // Frequency ratios for rich chord/engine order
-  lopeHz: number; // Idle cylinder throb speed
-  lopeDepth: number;
-  lowpassIdle: number;
-  lowpassMax: number;
-  exhaustNoiseGain: number;
-  turboWhistle: boolean;
-  popsEnabled: boolean;
-  cabinBassBoostDb: number;
-}
-
-const SPECS: Record<EngineSoundProfile, SoundSpec> = {
-  I8: {
-    isElectric: true,
-    baseHzAt1000Rpm: 65,
-    maxHzAt7000Rpm: 250,
-    harmonics: [1.0, 1.5, 2.0], // Hans Zimmer warm perfect-fifth harmonic
-    lopeHz: 14,
-    lopeDepth: 0.06,
-    lowpassIdle: 240,
-    lowpassMax: 780,
-    exhaustNoiseGain: 0.08,
-    turboWhistle: false,
-    popsEnabled: false,
-    cabinBassBoostDb: 7,
-  },
-  TAYCAN: {
-    isElectric: true,
-    baseHzAt1000Rpm: 72,
-    maxHzAt7000Rpm: 340,
-    harmonics: [1.0, 1.498, 2.5], // Futuristic EV dual-motor chord
-    lopeHz: 8,
-    lopeDepth: 0.04,
-    lowpassIdle: 260,
-    lowpassMax: 1100,
-    exhaustNoiseGain: 0.05,
-    turboWhistle: false,
-    popsEnabled: false,
-    cabinBassBoostDb: 6,
-  },
-  AMG_V8: {
-    isElectric: false,
-    baseHzAt1000Rpm: 36,
-    maxHzAt7000Rpm: 165,
-    harmonics: [1.0, 1.51, 2.02], // Cross-plane V8 slight detune rumble
-    lopeHz: 11,
-    lopeDepth: 0.24,
-    lowpassIdle: 155,
-    lowpassMax: 520,
-    exhaustNoiseGain: 0.34,
-    turboWhistle: false,
-    popsEnabled: true,
-    cabinBassBoostDb: 11,
-  },
-  LAMBO_V10: {
-    isElectric: false,
-    baseHzAt1000Rpm: 58,
-    maxHzAt7000Rpm: 310,
-    harmonics: [1.0, 1.25, 2.0], // Exotic V10 harmonic howl
-    lopeHz: 19,
-    lopeDepth: 0.14,
-    lowpassIdle: 210,
-    lowpassMax: 920,
-    exhaustNoiseGain: 0.26,
-    turboWhistle: false,
-    popsEnabled: true,
-    cabinBassBoostDb: 7,
-  },
-  GTR_V6: {
-    isElectric: false,
-    baseHzAt1000Rpm: 46,
-    maxHzAt7000Rpm: 225,
-    harmonics: [1.0, 1.5, 2.0], // VR38 Twin-Turbo V6
-    lopeHz: 15,
-    lopeDepth: 0.18,
-    lowpassIdle: 175,
-    lowpassMax: 680,
-    exhaustNoiseGain: 0.3,
-    turboWhistle: true,
-    popsEnabled: true,
-    cabinBassBoostDb: 9,
-  },
-  SUPRA_2JZ: {
-    isElectric: false,
-    baseHzAt1000Rpm: 48,
-    maxHzAt7000Rpm: 245,
-    harmonics: [1.0, 1.5, 3.0], // Silky Inline-6 order
-    lopeHz: 16,
-    lopeDepth: 0.12,
-    lowpassIdle: 185,
-    lowpassMax: 740,
-    exhaustNoiseGain: 0.28,
-    turboWhistle: true,
-    popsEnabled: true,
-    cabinBassBoostDb: 8,
-  },
-  LFA_V12: {
-    isElectric: false,
-    baseHzAt1000Rpm: 68,
-    maxHzAt7000Rpm: 380,
-    harmonics: [1.0, 1.5, 2.0], // Yamaha-tuned high-revving scream
-    lopeHz: 24,
-    lopeDepth: 0.08,
-    lowpassIdle: 240,
-    lowpassMax: 1250,
-    exhaustNoiseGain: 0.2,
-    turboWhistle: false,
-    popsEnabled: true,
-    cabinBassBoostDb: 5,
-  },
-  LEXUS_V6: {
-    isElectric: false,
-    baseHzAt1000Rpm: 42,
-    maxHzAt7000Rpm: 175,
-    harmonics: [1.0, 1.5, 2.0], // Quiet refined V6 cabin hum
-    lopeHz: 13,
-    lopeDepth: 0.09,
-    lowpassIdle: 140,
-    lowpassMax: 420,
-    exhaustNoiseGain: 0.14,
-    turboWhistle: false,
-    popsEnabled: false,
-    cabinBassBoostDb: 8,
-  },
-};
-
-// Warm brown noise buffer for organic exhaust & air intake texture (eliminates artificial synth buzz)
-function createBrownNoiseBuffer(ctx: AudioContext) {
-  const bufferSize = ctx.sampleRate * 2;
-  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const output = buffer.getChannelData(0);
-  let lastOut = 0.0;
-  for (let i = 0; i < bufferSize; i++) {
-    const white = Math.random() * 2 - 1;
-    output[i] = (lastOut + 0.04 * white) / 1.04;
-    lastOut = output[i];
-    output[i] *= 2.8;
+function makeDistortionCurve(amount: number) {
+  const n = 2048;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
   }
-  return buffer;
+  return curve;
 }
 
 export function useEngineSound() {
-  const enabled = useCarStore((s) => s.engineSoundEnabled);
-  const profile = useCarStore((s) => s.engineSoundProfile);
+  const engineSoundEnabled = useCarStore((s) => s.engineSoundEnabled);
+  const engineSoundProfile = useCarStore((s) => s.engineSoundProfile);
 
   const ctxRef = useRef<AudioContext | null>(null);
-  const lastGearRef = useRef(0);
-  const lastPopTimeRef = useRef(0);
-  const shiftCutUntilRef = useRef(0);
-  const wasHighBoostRef = useRef(false);
+  const nodesRef = useRef<{
+    master: GainNode;
+    subOsc: OscillatorNode;
+    mainOsc: OscillatorNode;
+    harmOsc: OscillatorNode;
+    i8WhineOsc: OscillatorNode;
+    i8WhineGain: GainNode;
+    filter: BiquadFilterNode;
+    exhaustGain: GainNode;
+    noiseGain: GainNode;
+    noiseFilter: BiquadFilterNode;
+    noiseBuffer: AudioBuffer;
+  } | null>(null);
+
+  const prevGearRef = useRef<number>(0);
+  const shiftDipUntilRef = useRef<number>(0);
+  const smoothRpmRef = useRef<number>(760);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!engineSoundEnabled) {
       if (ctxRef.current) {
         ctxRef.current.close().catch(() => {});
         ctxRef.current = null;
+        nodesRef.current = null;
       }
       return;
     }
 
-    const spec = SPECS[profile];
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    const ctx = new AudioCtx();
-    ctxRef.current = ctx;
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-
-    // 1. MASTER ACOUSTIC CHAIN (Cabin Bass Shelf -> Anti-Buzz Lowpass -> Compressor -> Master Gain)
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -16;
-    compressor.ratio.value = 4;
-
-    const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.001;
-
-    const cabinBass = ctx.createBiquadFilter();
-    cabinBass.type = 'lowshelf';
-    cabinBass.frequency.value = 115;
-    cabinBass.gain.value = spec.cabinBassBoostDb;
-
-    const cabinMuffler = ctx.createBiquadFilter();
-    cabinMuffler.type = 'lowpass';
-    cabinMuffler.frequency.value = spec.lowpassIdle;
-    cabinMuffler.Q.value = 1.6;
-
-    // Cylinder firing AM pulse node (creates authentic engine idle throb!)
-    const pulseGain = ctx.createGain();
-    pulseGain.gain.value = 1.0;
-
-    const lfo = ctx.createOscillator();
-    const lfoDepth = ctx.createGain();
-    lfo.type = 'sine';
-    lfo.frequency.value = spec.lopeHz;
-    lfoDepth.gain.value = spec.lopeDepth;
-    lfo.connect(lfoDepth).connect(pulseGain.gain);
-
-    pulseGain
-      .connect(cabinMuffler)
-      .connect(cabinBass)
-      .connect(compressor)
-      .connect(masterGain)
-      .connect(ctx.destination);
-
-    // 2. WARM HARMONIC ENGINE CORES (Sine + Triangle only -> ZERO harsh mosquito buzz!)
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const osc3 = ctx.createOscillator();
-
-    osc1.type = 'sine'; // Deep sub fundamental
-    osc2.type = spec.isElectric ? 'sine' : 'triangle'; // Warm midrange body
-    osc3.type = 'triangle'; // Upper harmonic glow
-
-    const g1 = ctx.createGain();
-    const g2 = ctx.createGain();
-    const g3 = ctx.createGain();
-    g1.gain.value = 0.62;
-    g2.gain.value = 0.34;
-    g3.gain.value = spec.isElectric ? 0.22 : 0.14;
-
-    osc1.connect(g1).connect(pulseGain);
-    osc2.connect(g2).connect(pulseGain);
-    osc3.connect(g3).connect(pulseGain);
-
-    // 3. ORGANIC EXHAUST & INTAKE AIR FLOW (Filtered Brown Noise)
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = createBrownNoiseBuffer(ctx);
-    noiseSrc.loop = true;
-
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 140;
-    noiseFilter.Q.value = 1.1;
-
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = spec.exhaustNoiseGain;
-    noiseSrc.connect(noiseFilter).connect(noiseGain).connect(pulseGain);
-
-    // 4. OPTIONAL TURBO SPOOL WHISTLE (GT-R / Supra 2JZ)
-    const turboOsc = ctx.createOscillator();
-    const turboGain = ctx.createGain();
-    turboOsc.type = 'sine';
-    turboOsc.frequency.value = 1400;
-    turboGain.gain.value = 0.0001;
-    turboOsc.connect(turboGain).connect(masterGain);
-
-    lfo.start();
-    osc1.start();
-    osc2.start();
-    osc3.start();
-    noiseSrc.start();
-    turboOsc.start();
-
-    // Soft bassy exhaust pop (not harsh static!)
-    const playExhaustPop = (intensity = 1) => {
-      try {
-        const now = ctx.currentTime;
-        const popOsc = ctx.createOscillator();
-        const popGain = ctx.createGain();
-        popOsc.type = 'sine';
-        popOsc.frequency.setValueAtTime(110, now);
-        popOsc.frequency.exponentialRampToValueAtTime(38, now + 0.08);
-
-        const vol = useCarStore.getState().engineSoundVolume;
-        const duck = useCarStore.getState().voiceDucking ? 0.2 : 1.0;
-        popGain.gain.setValueAtTime(0.32 * vol * intensity * duck, now);
-        popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
-        popOsc.connect(popGain).connect(ctx.destination);
-        popOsc.start(now);
-        popOsc.stop(now + 0.1);
-      } catch {}
-    };
-
-    // Subtle Turbo Blow-off "Pshhh" on lift-off
-    const playBlowOff = () => {
-      try {
-        const len = Math.floor(ctx.sampleRate * 0.18);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) {
-          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+    const initAudio = () => {
+      if (ctxRef.current) {
+        if (ctxRef.current.state === 'suspended') {
+          ctxRef.current.resume().catch(() => {});
         }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(3600, ctx.currentTime);
-        bp.frequency.exponentialRampToValueAtTime(1400, ctx.currentTime + 0.17);
-        const g = ctx.createGain();
-        const vol = useCarStore.getState().engineSoundVolume;
-        const duck = useCarStore.getState().voiceDucking ? 0.2 : 1.0;
-        g.gain.setValueAtTime(0.14 * vol * duck, ctx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
-        src.connect(bp).connect(g).connect(ctx.destination);
-        src.start();
-      } catch {}
-    };
-
-    // Realistic Ignition Startup Bark (first 650ms)
-    const startupEnd = performance.now() + 650;
-    const t0 = ctx.currentTime;
-    osc1.frequency.setValueAtTime(spec.baseHzAt1000Rpm * 0.7, t0);
-    osc1.frequency.exponentialRampToValueAtTime(spec.baseHzAt1000Rpm * 2.1, t0 + 0.2);
-    osc1.frequency.exponentialRampToValueAtTime(spec.baseHzAt1000Rpm, t0 + 0.62);
-
-    let animId: number;
-    const tickAudio = () => {
-      const state = useCarStore.getState();
-      if (!state.engineSoundEnabled) return;
-
-      // CRITICAL FIX: Auto-resume AudioContext if Chrome/Mic suspended it!
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+        return;
       }
 
-      const perfNow = performance.now();
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const ctx = new AudioCtx();
+        ctxRef.current = ctx;
+
+        const master = ctx.createGain();
+        master.gain.value = 0.001;
+        master.connect(ctx.destination);
+
+        // Soft-clipping exhaust waveshaper (turns synth waves into warm engine combustion growl)
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = makeDistortionCurve(32);
+        shaper.oversample = '2x';
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 260;
+        filter.Q.value = 2.4;
+
+        const exhaustGain = ctx.createGain();
+        exhaustGain.gain.value = 0.42;
+
+        // 1. Sub-bass exhaust cylinder thump
+        const subOsc = ctx.createOscillator();
+        subOsc.type = 'sine';
+        subOsc.frequency.value = 38;
+        const subGain = ctx.createGain();
+        subGain.gain.value = 0.55;
+        subOsc.connect(subGain).connect(master);
+
+        // 2. Main combustion sawtooth + detuned harmonic
+        const mainOsc = ctx.createOscillator();
+        mainOsc.type = 'sawtooth';
+        mainOsc.frequency.value = 58;
+
+        const harmOsc = ctx.createOscillator();
+        harmOsc.type = 'triangle';
+        harmOsc.frequency.value = 87;
+
+        mainOsc.connect(shaper);
+        harmOsc.connect(shaper);
+        shaper.connect(filter).connect(exhaustGain).connect(master);
+
+        // 3. BMW i8 signature futuristic eDrive electric turbine whine
+        const i8WhineOsc = ctx.createOscillator();
+        i8WhineOsc.type = 'sine';
+        i8WhineOsc.frequency.value = 280;
+        const i8WhineGain = ctx.createGain();
+        i8WhineGain.gain.value = 0.0;
+        i8WhineOsc.connect(i8WhineGain).connect(master);
+
+        // 4. Intake / Turbo air & exhaust crackle noise generator
+        const noiseLen = ctx.sampleRate * 2;
+        const noiseBuffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < noiseLen; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuffer;
+        noiseSrc.loop = true;
+
+        const noiseFilter = ctx.createBiquadFilter();
+        noiseFilter.type = 'bandpass';
+        noiseFilter.frequency.value = 900;
+        noiseFilter.Q.value = 1.6;
+
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.value = 0.01;
+        noiseSrc.connect(noiseFilter).connect(noiseGain).connect(master);
+
+        subOsc.start();
+        mainOsc.start();
+        harmOsc.start();
+        i8WhineOsc.start();
+        noiseSrc.start();
+
+        nodesRef.current = {
+          master,
+          subOsc,
+          mainOsc,
+          harmOsc,
+          i8WhineOsc,
+          i8WhineGain,
+          filter,
+          exhaustGain,
+          noiseGain,
+          noiseFilter,
+          noiseBuffer,
+        };
+      } catch {}
+    };
+
+    const triggerShiftEffect = (isUpshift: boolean) => {
+      const ctx = ctxRef.current;
+      const n = nodesRef.current;
+      if (!ctx || !n || ctx.state !== 'running') return;
       const now = ctx.currentTime;
 
-      const rpmNorm = Math.max(0, Math.min(1, (state.rpm - 780) / 6200));
-      const throttleFactor = 0.68 + (state.throttle / 100) * 0.65;
+      if (isUpshift) {
+        // Real DCT Upshift: brief 75ms ignition torque-cut + crisp exhaust pop + turbo blow-off psshh
+        shiftDipUntilRef.current = performance.now() + 90;
+        n.exhaustGain.gain.cancelScheduledValues(now);
+        n.exhaustGain.gain.setValueAtTime(0.06, now);
+        n.exhaustGain.gain.linearRampToValueAtTime(0.46, now + 0.095);
 
-      // Gear shift torque cut + optional exhaust pop
-      if (state.gear !== lastGearRef.current && state.gear > 0 && lastGearRef.current > 0) {
-        shiftCutUntilRef.current = perfNow + 75;
-        if (spec.popsEnabled && (state.driveMode === 'SPORT' || profile === 'AMG_V8')) {
-          playExhaustPop(0.85);
-        }
+        // Low-mid exhaust DCT pop
+        const popOsc = ctx.createOscillator();
+        const popGain = ctx.createGain();
+        popOsc.type = 'triangle';
+        popOsc.frequency.setValueAtTime(145, now);
+        popOsc.frequency.exponentialRampToValueAtTime(48, now + 0.085);
+        popGain.gain.setValueAtTime(0.32, now);
+        popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        popOsc.connect(popGain).connect(n.master);
+        popOsc.start(now);
+        popOsc.stop(now + 0.1);
+
+        // Turbo Blow-Off Valve chirp/whoosh
+        const bov = ctx.createBufferSource();
+        bov.buffer = n.noiseBuffer;
+        const bovFilter = ctx.createBiquadFilter();
+        bovFilter.type = 'bandpass';
+        bovFilter.frequency.setValueAtTime(3200, now);
+        bovFilter.frequency.exponentialRampToValueAtTime(1100, now + 0.16);
+        bovFilter.Q.value = 3.5;
+        const bovGain = ctx.createGain();
+        bovGain.gain.setValueAtTime(0.14, now);
+        bovGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        bov.connect(bovFilter).connect(bovGain).connect(n.master);
+        bov.start(now);
+        bov.stop(now + 0.18);
+      } else {
+        // Sport Downshift Rev-Match Blip + 2 quick exhaust burble pops
+        [0, 0.09].forEach((offset) => {
+          const pop = ctx.createOscillator();
+          const pg = ctx.createGain();
+          pop.type = 'sawtooth';
+          pop.frequency.setValueAtTime(120, now + offset);
+          pop.frequency.exponentialRampToValueAtTime(42, now + offset + 0.065);
+          pg.gain.setValueAtTime(0.22, now + offset);
+          pg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.07);
+          pop.connect(pg).connect(n.master);
+          pop.start(now + offset);
+          pop.stop(now + offset + 0.08);
+        });
       }
-      lastGearRef.current = state.gear;
-
-      // Sport decel crackles
-      if (
-        spec.popsEnabled &&
-        state.isBraking &&
-        state.speed > 35 &&
-        state.driveMode === 'SPORT' &&
-        perfNow - lastPopTimeRef.current > 240
-      ) {
-        lastPopTimeRef.current = perfNow;
-        if (Math.random() > 0.4) playExhaustPop(0.5);
-      }
-
-      // Turbo Blow-off on sudden throttle lift from high boost
-      if (state.turboBoost > 0.75) wasHighBoostRef.current = true;
-      if (wasHighBoostRef.current && state.throttle < 15) {
-        wasHighBoostRef.current = false;
-        if (spec.turboWhistle) playBlowOff();
-      }
-
-      // Smooth frequency mapping
-      if (perfNow >= startupEnd) {
-        const baseFreq =
-          spec.baseHzAt1000Rpm + rpmNorm * (spec.maxHzAt7000Rpm - spec.baseHzAt1000Rpm);
-        osc1.frequency.setTargetAtTime(baseFreq * spec.harmonics[0], now, 0.035);
-        osc2.frequency.setTargetAtTime(baseFreq * spec.harmonics[1], now, 0.035);
-        osc3.frequency.setTargetAtTime(baseFreq * spec.harmonics[2], now, 0.035);
-      }
-
-      // Cylinder pulse speeds up with RPM
-      lfo.frequency.setTargetAtTime(spec.lopeHz + rpmNorm * 38, now, 0.04);
-      lfoDepth.gain.setTargetAtTime(spec.lopeDepth * (1 - rpmNorm * 0.55), now, 0.05);
-
-      // Muffler opens up smoothly under throttle
-      const filterHz =
-        spec.lowpassIdle + rpmNorm * (spec.lowpassMax - spec.lowpassIdle) * throttleFactor;
-      cabinMuffler.frequency.setTargetAtTime(filterHz, now, 0.045);
-
-      // Exhaust air roar swells with throttle & RPM
-      noiseFilter.frequency.setTargetAtTime(110 + rpmNorm * 380, now, 0.05);
-      noiseGain.gain.setTargetAtTime(spec.exhaustNoiseGain * (0.45 + (state.throttle / 100) * 1.1), now, 0.05);
-
-      // Turbo spool whistle
-      if (spec.turboWhistle) {
-        const boostPos = Math.max(0, state.turboBoost);
-        turboOsc.frequency.setTargetAtTime(1250 + boostPos * 1900, now, 0.05);
-        turboGain.gain.setTargetAtTime(boostPos * 0.035, now, 0.06);
-      }
-
-      // Smart Voice Ducking: lower smoothly to 18% ONLY while actively speaking/listening
-      const voiceDuck = state.voiceDucking ? 0.18 : 1.0;
-      const isShiftCut = perfNow < shiftCutUntilRef.current;
-      const idleScale = state.speed < 2 && !state.revvingInPark ? 0.42 : 0.62 + rpmNorm * 0.38;
-      const targetVol = isShiftCut
-        ? 0.03
-        : state.engineSoundVolume * 0.48 * idleScale * throttleFactor * voiceDuck;
-
-      masterGain.gain.setTargetAtTime(targetVol, now, isShiftCut ? 0.015 : 0.06);
-
-      animId = requestAnimationFrame(tickAudio);
     };
 
-    animId = requestAnimationFrame(tickAudio);
+    initAudio();
+    const unlock = () => initAudio();
+    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('pointerdown', unlock, { passive: true });
+
+    const loop = window.setInterval(() => {
+      const ctx = ctxRef.current;
+      const n = nodesRef.current;
+      if (!ctx || !n || ctx.state !== 'running') return;
+
+      const s = useCarStore.getState();
+      const speed = s.speed || 0;
+      const gear = s.gear || 0;
+      const targetRpm = Math.max(740, s.rpm || 760);
+      const throttle = Math.max(0, Math.min(100, s.throttle || 0)) / 100;
+      const isSport = s.driveMode === 'SPORT';
+
+      // Detect gear shift changes for realistic shift sounds
+      if (prevGearRef.current > 0 && gear > 0 && gear !== prevGearRef.current) {
+        triggerShiftEffect(gear > prevGearRef.current);
+      }
+      prevGearRef.current = gear;
+
+      // Fast smooth RPM tracking (snaps on gear change)
+      smoothRpmRef.current += (targetRpm - smoothRpmRef.current) * 0.35;
+      const rpm = smoothRpmRef.current;
+      const rpmNorm = Math.max(0, Math.min(1, (rpm - 740) / 5800));
+
+      const profile = String(engineSoundProfile || '').toLowerCase();
+      const isI8 = profile.includes('i8') || profile.includes('bmw') || profile.includes('hybrid') || profile.includes('electric');
+      const isV8 = profile.includes('v8') || profile.includes('amg') || profile.includes('muscle');
+      const isV10 = profile.includes('v10') || profile.includes('lfa') || profile.includes('f1');
+
+      // Firing frequency multiplier by engine character
+      const mult = isV10 ? 2.4 : isV8 ? 1.35 : isI8 ? 1.55 : 1.75;
+      const baseHz = Math.max(28, (rpm / 60) * mult);
+      const now = ctx.currentTime;
+
+      n.subOsc.frequency.setTargetAtTime(Math.max(30, baseHz * 0.5), now, 0.04);
+      n.mainOsc.frequency.setTargetAtTime(baseHz, now, 0.035);
+      n.harmOsc.frequency.setTargetAtTime(baseHz * (isV8 ? 1.5 : 2.01), now, 0.035);
+
+      // Filter opens dramatically under throttle & high RPM for deep growl -> sporty roar
+      const cutoff = 210 + rpmNorm * (isSport ? 1950 : 1350) + throttle * 550;
+      n.filter.frequency.setTargetAtTime(cutoff, now, 0.045);
+
+      // BMW i8 Hybrid Turbine Whine (prominent on i8/default, subtle turbo spool on others)
+      const whineFreq = 260 + rpmNorm * 1150 + (speed * 2.4);
+      n.i8WhineOsc.frequency.setTargetAtTime(whineFreq, now, 0.05);
+      const whineLevel = isI8
+        ? (speed > 2 ? 0.045 + rpmNorm * 0.14 + throttle * 0.06 : 0.004)
+        : (speed > 10 ? rpmNorm * 0.035 : 0.0);
+      n.i8WhineGain.gain.setTargetAtTime(whineLevel, now, 0.06);
+
+      // Intake air & turbo whoosh
+      n.noiseFilter.frequency.setTargetAtTime(500 + rpmNorm * 2200, now, 0.05);
+      n.noiseGain.gain.setTargetAtTime(speed > 3 ? 0.015 + throttle * 0.06 + rpmNorm * 0.04 : 0.003, now, 0.06);
+
+      // Master loudness: subtle refined idle when parked, rich dynamic punch when driving
+      const targetVol = speed < 1.5
+        ? 0.07
+        : Math.min(0.42, 0.13 + rpmNorm * 0.19 + throttle * 0.1 + (isSport ? 0.05 : 0));
+      n.master.gain.setTargetAtTime(targetVol, now, 0.06);
+    }, 55);
 
     return () => {
-      cancelAnimationFrame(animId);
-      try {
-        lfo.stop();
-        osc1.stop();
-        osc2.stop();
-        osc3.stop();
-        noiseSrc.stop();
-        turboOsc.stop();
-        ctx.close();
-      } catch {}
-      ctxRef.current = null;
+      window.clearInterval(loop);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('pointerdown', unlock);
+      if (ctxRef.current) {
+        ctxRef.current.close().catch(() => {});
+        ctxRef.current = null;
+        nodesRef.current = null;
+      }
     };
-  }, [enabled, profile]);
+  }, [engineSoundEnabled, engineSoundProfile]);
 }

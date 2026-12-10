@@ -1,3 +1,4 @@
+﻿import { CarHardware } from '../../core/native/carHardware';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   CloudRain,
@@ -215,7 +216,7 @@ export const Dashboard: React.FC = () => {
         <div className="text-5xl font-light tracking-tight leading-none font-mono">{timeStr}</div>
         <div className="flex items-center gap-2 text-base font-normal tracking-wide opacity-90 mt-1">
           <span>{dayStr}</span>
-          <span className="opacity-60">•</span>
+          <span className="opacity-60">â€¢</span>
           <span className="font-light">{dateStr}</span>
         </div>
 
@@ -459,15 +460,11 @@ export const Dashboard: React.FC = () => {
           <div className="hidden lg:flex items-center gap-2.5 ml-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span className="max-w-[100px] truncate text-white/90 font-medium">Allion Mix</span>
-            <button className="hover:text-sky-300 cursor-pointer">
-              <SkipBack size={13} />
-            </button>
-            <button onClick={() => setIsPlaying((p) => !p)} className="hover:text-sky-300 cursor-pointer">
+            <button onClick={() => CarHardware.mediaControl("prev")} className="hover:text-sky-300 cursor-pointer"><SkipBack size={13} /></button>
+            <button onClick={() => { setIsPlaying((p) => !p); CarHardware.mediaControl("play_pause"); }} className="hover:text-sky-300 cursor-pointer">
               {isPlaying ? <Pause size={14} /> : <Play size={14} />}
             </button>
-            <button className="hover:text-sky-300 cursor-pointer">
-              <SkipForward size={13} />
-            </button>
+            <button onClick={() => CarHardware.mediaControl("next")} className="hover:text-sky-300 cursor-pointer"><SkipForward size={13} /></button>
           </div>
         </div>
 

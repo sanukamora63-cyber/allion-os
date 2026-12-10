@@ -1,171 +1,212 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import {
-  Camera,
-  LayoutGrid,
+  Bluetooth,
+  Compass,
+  Fuel,
+  Grid,
   MapPin,
   Music,
   Navigation,
-  Phone,
-  Plus,
   Radio,
+  Settings,
   Sliders,
-  Trash2,
   X,
+  Youtube,
 } from 'lucide-react';
+import { CarHardware, type InstalledApp } from '../../core/native/carHardware';
 import { useCarStore } from '../../core/store/useCarStore';
-
-interface CarApp {
-  name: string;
-  icon: React.ElementType;
-  color: string;
-  url: string;
-}
-
-const CAR_APPS: CarApp[] = [
-  { name: 'Google Maps', icon: Navigation, color: 'bg-emerald-500', url: 'https://maps.google.com' },
-  { name: 'Spotify', icon: Music, color: 'bg-green-500', url: 'https://open.spotify.com' },
-  { name: 'YouTube Music', icon: Radio, color: 'bg-red-500', url: 'https://music.youtube.com' },
-  { name: 'FM Radio', icon: Radio, color: 'bg-amber-500', url: 'intent:#Intent;action=android.intent.action.MAIN;end' },
-  { name: 'Dashcam', icon: Camera, color: 'bg-sky-500', url: 'intent:#Intent;action=android.media.action.VIDEO_CAMERA;end' },
-  { name: 'Equalizer', icon: Sliders, color: 'bg-purple-500', url: 'intent:#Intent;action=android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL;end' },
-  { name: 'BT Phone', icon: Phone, color: 'bg-blue-500', url: 'tel:' },
-  { name: 'Waze', icon: MapPin, color: 'bg-cyan-500', url: 'https://waze.com/ul' },
-];
 
 export const AppDrawerPanel: React.FC = () => {
   const setActiveModule = useCarStore((s) => s.setActiveModule);
+  const [apps, setApps] = useState<InstalledApp[]>([]);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    CarHardware.getInstalledApps().then(setApps);
+  }, []);
+
+  const triggerFn = async (
+    type: 'RADIO' | 'BLUETOOTH' | 'EQUALIZER' | 'SETTINGS' | 'MAPS' | 'YOUTUBE' | 'SPOTIFY',
+    label: string
+  ) => {
+    const ok = await CarHardware.launchCarFunction(type);
+    if (!ok) {
+      setStatusMsg(`${label} app not detected — pick it from the list below.`);
+      setTimeout(() => setStatusMsg(null), 3000);
+    }
+  };
+
+  const openPkg = async (app: InstalledApp) => {
+    const ok = await CarHardware.launchApp(app.packageName);
+    if (!ok) {
+      setStatusMsg(`Could not launch ${app.name}`);
+      setTimeout(() => setStatusMsg(null), 2500);
+    }
+  };
 
   return (
-    <div className="w-[360px] p-5 rounded-3xl bg-[#111419]/92 border border-white/15 backdrop-blur-2xl shadow-2xl text-white space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 font-bold text-sm tracking-wide">
-          <LayoutGrid size={16} className="text-sky-400" />
-          <span>CAR APPS</span>
+    <div className="w-[430px] max-h-[540px] rounded-2xl bg-[#0b101b]/95 border border-white/15 text-white flex flex-col overflow-hidden shadow-2xl">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <div className="flex items-center">
+          <Grid size={16} className="text-cyan-400 mr-2" />
+          <span className="text-sm font-bold tracking-wide">Head Unit Apps & Hardware</span>
         </div>
-        <button onClick={() => setActiveModule('HOME')} className="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
-          <X size={16} />
+        <button
+          onClick={() => setActiveModule('HOME')}
+          className="p-1.5 rounded-lg bg-white/10 text-slate-300 cursor-pointer"
+        >
+          <X size={15} />
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-3">
-        {CAR_APPS.map(({ name, icon: Icon, color, url }) => (
+      {statusMsg && (
+        <div className="px-4 py-1.5 bg-amber-500/20 border-b border-amber-400/30 text-[11px] text-amber-200">
+          {statusMsg}
+        </div>
+      )}
+
+      {/* Real Android Head Unit Hardware Shortcuts */}
+      <div className="p-3.5 border-b border-white/10">
+        <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">
+          Native Car Hardware
+        </div>
+        <div className="grid grid-cols-3 gap-2">
           <button
-            key={name}
-            onClick={() => window.open(url, '_blank')}
-            className="flex flex-col items-center gap-1.5 p-2 rounded-2xl hover:bg-white/10 transition-all cursor-pointer group"
+            onClick={() => triggerFn('RADIO', 'FM Radio')}
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-200 active:scale-95 cursor-pointer"
           >
-            <div
-              className={`w-12 h-12 rounded-2xl ${color} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}
-            >
-              <Icon size={22} className="text-white" />
-            </div>
-            <span className="text-[10px] text-slate-200 text-center leading-tight">{name}</span>
+            <Radio size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">FM Radio</span>
           </button>
-        ))}
+
+          <button
+            onClick={() => triggerFn('BLUETOOTH', 'Bluetooth')}
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 active:scale-95 cursor-pointer"
+          >
+            <Bluetooth size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">BT Phone</span>
+          </button>
+
+          <button
+            onClick={() => triggerFn('EQUALIZER', 'Equalizer')}
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 active:scale-95 cursor-pointer"
+          >
+            <Sliders size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">Equalizer</span>
+          </button>
+
+          <button
+            onClick={() => triggerFn('YOUTUBE', 'YouTube')}
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-red-500/20 border border-red-400/40 text-red-200 active:scale-95 cursor-pointer"
+          >
+            <Youtube size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">YouTube</span>
+          </button>
+
+          <button
+            onClick={() => triggerFn('SPOTIFY', 'Music')}
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 active:scale-95 cursor-pointer"
+          >
+            <Music size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">Music</span>
+          </button>
+
+          <button
+            onClick={() => triggerFn('SETTINGS', 'Settings')}
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-slate-700/60 border border-white/15 text-slate-200 active:scale-95 cursor-pointer"
+          >
+            <Settings size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">Android Set.</span>
+          </button>
+        </div>
+      </div>
+
+      {/* All Installed Android Apps on Head Unit */}
+      <div className="flex-1 overflow-y-auto p-3.5">
+        <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">
+          All Installed Apps ({apps.length})
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {apps.map((app) => (
+            <button
+              key={app.packageName}
+              onClick={() => openPkg(app)}
+              className="text-left px-3 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/15 border border-white/10 active:scale-95 cursor-pointer"
+            >
+              <div className="text-xs font-semibold text-white truncate">{app.name}</div>
+              <div className="text-[9px] text-slate-400 truncate mt-0.5">{app.packageName}</div>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
 };
 
-interface SavedPlace {
-  id: string;
-  label: string;
-  query: string;
-}
-
-const DEFAULT_PLACES: SavedPlace[] = [
-  { id: '1', label: 'Home (Rikillagaskada)', query: 'Rikillagaskada, Sri Lanka' },
-  { id: '2', label: 'Kandy City', query: 'Kandy City Center' },
-  { id: '3', label: 'Nearest Fuel Shed', query: 'petrol station near me' },
-  { id: '4', label: 'Peradeniya', query: 'Peradeniya, Kandy' },
-];
-
 export const NavHubPanel: React.FC = () => {
   const setActiveModule = useCarStore((s) => s.setActiveModule);
-  const [places, setPlaces] = useState<SavedPlace[]>(() => {
-    try {
-      const raw = localStorage.getItem('allion_nav_places_v1');
-      return raw ? JSON.parse(raw) : DEFAULT_PLACES;
-    } catch {
-      return DEFAULT_PLACES;
-    }
-  });
-  const [newName, setNewName] = useState('');
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('allion_nav_places_v1', JSON.stringify(places));
-    } catch {}
-  }, [places]);
-
-  const addPlace = () => {
-    const trimmed = newName.trim();
-    if (!trimmed) return;
-    setPlaces((p) => [...p, { id: String(Date.now()), label: trimmed, query: trimmed }]);
-    setNewName('');
-  };
-
-  const removePlace = (id: string) => {
-    setPlaces((p) => p.filter((x) => x.id !== id));
+  const openQuery = (q: string) => {
+    CarHardware.openGeoIntent(`geo:0,0?q=${encodeURIComponent(q)}`);
   };
 
   return (
-    <div className="w-[350px] max-h-[78vh] overflow-y-auto p-5 rounded-3xl bg-[#111419]/92 border border-white/15 backdrop-blur-2xl shadow-2xl text-white space-y-3.5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 font-bold text-sm tracking-wide">
-          <Navigation size={16} className="text-emerald-400" />
-          <span>SAVED DESTINATIONS</span>
+    <div className="w-[360px] rounded-2xl bg-[#0b101b]/95 border border-white/15 text-white overflow-hidden shadow-2xl">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <div className="flex items-center">
+          <Navigation size={16} className="text-emerald-400 mr-2" />
+          <span className="text-sm font-bold tracking-wide">GPS Navigation Hub</span>
         </div>
-        <button onClick={() => setActiveModule('HOME')} className="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
-          <X size={16} />
-        </button>
-      </div>
-
-      {/* Add New Destination */}
-      <div className="flex gap-2">
-        <input
-          type="text"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && addPlace()}
-          placeholder="Add place (e.g. Colombo)..."
-          className="flex-1 px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-emerald-400"
-        />
         <button
-          onClick={addPlace}
-          className="px-3 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-300 cursor-pointer"
+          onClick={() => setActiveModule('HOME')}
+          className="p-1.5 rounded-lg bg-white/10 text-slate-300 cursor-pointer"
         >
-          <Plus size={16} />
+          <X size={15} />
         </button>
       </div>
 
-      {/* Saved Places List */}
-      <div className="space-y-2">
-        {places.map((p) => (
-          <div
-            key={p.id}
-            className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white/[0.05] hover:bg-white/10 border border-white/10 transition-colors"
+      <div className="p-4 space-y-2.5">
+        <button
+          onClick={() => CarHardware.launchCarFunction('MAPS')}
+          className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm flex items-center justify-center active:scale-95 cursor-pointer"
+        >
+          <Compass size={16} className="mr-2" />
+          <span>Open Google Maps</span>
+        </button>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => openQuery('Fuel station near me')}
+            className="py-2.5 px-3 rounded-xl bg-white/10 border border-white/10 text-xs font-semibold flex items-center justify-center active:scale-95 cursor-pointer"
           >
-            <button
-              onClick={() =>
-                window.open(
-                  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.query)}`,
-                  '_blank'
-                )
-              }
-              className="flex-1 flex items-center gap-2.5 text-left text-xs font-semibold cursor-pointer"
-            >
-              <MapPin size={15} className="text-emerald-400 shrink-0" />
-              <span className="truncate">{p.label}</span>
-            </button>
-            <button
-              onClick={() => removePlace(p.id)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 cursor-pointer"
-            >
-              <Trash2 size={13} />
-            </button>
-          </div>
-        ))}
+            <Fuel size={14} className="mr-1.5 text-amber-400" />
+            <span>Nearest Fuel</span>
+          </button>
+
+          <button
+            onClick={() => openQuery('Kandy, Sri Lanka')}
+            className="py-2.5 px-3 rounded-xl bg-white/10 border border-white/10 text-xs font-semibold flex items-center justify-center active:scale-95 cursor-pointer"
+          >
+            <MapPin size={14} className="mr-1.5 text-sky-400" />
+            <span>Kandy City</span>
+          </button>
+
+          <button
+            onClick={() => openQuery('Rikillagaskada, Sri Lanka')}
+            className="py-2.5 px-3 rounded-xl bg-white/10 border border-white/10 text-xs font-semibold flex items-center justify-center active:scale-95 cursor-pointer"
+          >
+            <MapPin size={14} className="mr-1.5 text-emerald-400" />
+            <span>Home Area</span>
+          </button>
+
+          <button
+            onClick={() => openQuery('Colombo, Sri Lanka')}
+            className="py-2.5 px-3 rounded-xl bg-white/10 border border-white/10 text-xs font-semibold flex items-center justify-center active:scale-95 cursor-pointer"
+          >
+            <MapPin size={14} className="mr-1.5 text-rose-400" />
+            <span>Colombo</span>
+          </button>
+        </div>
       </div>
     </div>
   );

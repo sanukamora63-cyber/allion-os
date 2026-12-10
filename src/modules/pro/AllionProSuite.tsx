@@ -254,7 +254,7 @@ export const AllionProSuite: React.FC = () => {
 
       {/* 3. Sleek Floating PRO SUITE Launcher Pill (Bottom-Left — Zero Conflict with Dashboard) */}
       {!open && !hudFullscreen && !clockStandby && (
-        <div className="fixed bottom-3 left-3 z-[7000] flex items-center">
+        <div className="fixed bottom-16 left-6 z-[7000] flex items-center">
           <button
             onClick={() => setOpen(true)}
             className="flex items-center px-3.5 py-2 rounded-full bg-[#0b1324] border border-cyan-400/60 text-cyan-300 text-xs font-bold tracking-wider shadow-xl active:scale-95"
@@ -742,3 +742,4 @@ export const AllionProSuite: React.FC = () => {
     </>
   );
 };
+
