@@ -57,8 +57,8 @@ export function useOtaUpdater() {
       setLatestVersion(remoteVer);
       setDismissed(false);
       setOtaState('AVAILABLE');
-    } catch (err: any) {
-      setErrorDetail(err?.message || String(err));
+    } catch (err) {
+      setErrorDetail(err instanceof Error ? err.message : String(err));
       setOtaState('ERROR');
     }
   }, []);
@@ -73,8 +73,8 @@ export function useOtaUpdater() {
         version: latestVersion,
       });
       await CapacitorUpdater.set({ id: downloaded.id });
-    } catch (err: any) {
-      setErrorDetail(err?.message || String(err));
+    } catch (err) {
+      setErrorDetail(err instanceof Error ? err.message : String(err));
       setOtaState('ERROR');
     }
   }, [latestVersion]);
