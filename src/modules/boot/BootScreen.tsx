@@ -256,7 +256,7 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
       {/* Top Tag */}
       <div className="pt-2 text-center">
         <span className="inline-block px-4 py-1 rounded-full border border-cyan-500/40 bg-cyan-500/10 text-xs tracking-[0.35em] text-cyan-300 uppercase font-semibold">
-          TOYOTA ALLION 240 • NZT240
+          TOYOTA ALLION 240 • OTA LIVE EDITION
         </span>
       </div>
 
@@ -306,3 +306,4 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
     </div>
   );
 };
+
