@@ -4,7 +4,8 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
 const GITHUB_USER = 'sanukamora63-cyber';
 const GITHUB_REPO = 'allion-os';
-const OTA_RELEASE_API = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/tags/ota-latest`;
+const OTA_MANIFEST_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/ota/version.json`;
+const OTA_BUNDLE_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/ota/bundle.zip`;
 
 export type OtaState =
   | 'IDLE'
@@ -19,7 +20,6 @@ export function useOtaUpdater() {
   const [otaState, setOtaState] = useState<OtaState>('IDLE');
   const [currentVersion, setCurrentVersion] = useState<string>('1.0.0');
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
-  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<boolean>(false);
 
   const checkForUpdate = useCallback(async (silent = false) => {
@@ -37,23 +37,21 @@ export function useOtaUpdater() {
       const installedVer = current.bundle.version || '1.0.0';
       setCurrentVersion(installedVer);
 
-      const res = await fetch(OTA_RELEASE_API, { cache: 'no-store' });
+      const res = await fetch(`${OTA_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) {
         setOtaState('UP_TO_DATE');
         return;
       }
 
-      const release = await res.json();
-      const remoteVer: string = (release.name || '').replace(/^v/i, '').trim();
-      const asset = (release.assets || []).find((a: any) => a.name === 'bundle.zip');
+      const data = await res.json();
+      const remoteVer: string = String(data.version || '').replace(/^v/i, '').trim();
 
-      if (!remoteVer || !asset?.browser_download_url || remoteVer === installedVer) {
+      if (!remoteVer || remoteVer === installedVer) {
         setOtaState('UP_TO_DATE');
         return;
       }
 
       setLatestVersion(remoteVer);
-      setDownloadUrl(asset.browser_download_url);
       setDismissed(false);
       setOtaState('AVAILABLE');
     } catch {
@@ -62,18 +60,18 @@ export function useOtaUpdater() {
   }, []);
 
   const installUpdateNow = useCallback(async () => {
-    if (!downloadUrl || !latestVersion || !Capacitor.isNativePlatform()) return;
+    if (!latestVersion || !Capacitor.isNativePlatform()) return;
     try {
       setOtaState('DOWNLOADING');
       const downloaded = await CapacitorUpdater.download({
-        url: downloadUrl,
+        url: `${OTA_BUNDLE_URL}?v=${encodeURIComponent(latestVersion)}`,
         version: latestVersion,
       });
       await CapacitorUpdater.set({ id: downloaded.id });
     } catch {
       setOtaState('ERROR');
     }
-  }, [downloadUrl, latestVersion]);
+  }, [latestVersion]);
 
   const dismissUpdate = useCallback(() => {
     setDismissed(true);
@@ -85,7 +83,7 @@ export function useOtaUpdater() {
     CapacitorUpdater.notifyAppReady().catch(() => {});
     const timer = window.setTimeout(() => {
       checkForUpdate(true);
-    }, 4000);
+    }, 3500);
 
     return () => window.clearTimeout(timer);
   }, [checkForUpdate]);

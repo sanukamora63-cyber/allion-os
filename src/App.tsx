@@ -1,4 +1,6 @@
-﻿import { Dashboard } from './modules/dashboard/Dashboard';
+﻿import { useCallback, useState } from 'react';
+import { BootScreen } from './modules/boot/BootScreen';
+import { Dashboard } from './modules/dashboard/Dashboard';
 import { useOtaUpdater } from './core/ota/useOtaUpdater';
 
 export function App() {
@@ -10,14 +12,28 @@ export function App() {
     dismissUpdate,
   } = useOtaUpdater();
 
+  const [revealing, setRevealing] = useState(false);
+  const [booted, setBooted] = useState(false);
+
+  const handleRevealStart = useCallback(() => setRevealing(true), []);
+  const handleComplete = useCallback(() => setBooted(true), []);
+
   const showUpdateBanner =
     !dismissed && (otaState === 'AVAILABLE' || otaState === 'DOWNLOADING' || otaState === 'ERROR');
 
   return (
     <div className="relative w-screen h-screen bg-[#05070b] text-white overflow-hidden select-none">
-      <div className="w-full h-full">
+      <div
+        className={`w-full h-full transition-opacity duration-500 ${
+          revealing || booted ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
         <Dashboard />
       </div>
+
+      {!booted && (
+        <BootScreen onRevealStart={handleRevealStart} onComplete={handleComplete} />
+      )}
 
       {showUpdateBanner && (
         <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[9999] w-[92%] max-w-xl rounded-2xl border border-cyan-400/60 bg-[#0b1220] px-5 py-3 shadow-2xl flex items-center justify-between gap-4">
@@ -28,13 +44,13 @@ export function App() {
                 {otaState === 'DOWNLOADING'
                   ? `Updating Allion OS to v${latestVersion}...`
                   : otaState === 'ERROR'
-                  ? 'Update Failed — Check Wi-Fi'
+                  ? 'Update Failed — Tap Retry'
                   : `Allion OS v${latestVersion} Update Available`}
               </p>
               <p className="text-xs text-slate-300">
                 {otaState === 'DOWNLOADING'
                   ? 'Downloading & applying new system build, please wait...'
-                  : 'Instant boot & Android 10 layout optimization ready.'}
+                  : 'New dashboard & smooth startup update ready.'}
               </p>
             </div>
           </div>

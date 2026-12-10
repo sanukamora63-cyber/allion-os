@@ -32,10 +32,26 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Package Silent OTA Bundle
+      - name: Package OTA Bundle
         run: |
           cd dist
           zip -r ../bundle.zip .
+          cd ..
+          echo "{\"version\": \"1.0.${{ github.run_number }}\"}" > version.json
+
+      - name: Publish Direct CDN OTA Branch (No Redirects)
+        run: |
+          mkdir -p ota-publish
+          cp bundle.zip version.json ota-publish/
+          cd ota-publish
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b ota
+          git add .
+          git commit -m "Publish OTA bundle 1.0.${{ github.run_number }}"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push -f origin ota
 
       - name: Build Android APK
         run: |
