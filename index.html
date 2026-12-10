@@ -1,12 +1,52 @@
-<!doctype html>
-<html lang="en">
+﻿<!doctype html>
+<html lang="en" style="background:#05070a;">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>allion-os</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Allion OS</title>
+    <style>
+      html, body, #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background-color: #05070a;
+        color: #ffffff;
+        overflow: hidden;
+      }
+      #boot-error-box {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 999999;
+        background: #0a0c10;
+        color: #ff5555;
+        padding: 20px;
+        font-family: monospace;
+        font-size: 14px;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+    </style>
+    <script>
+      window.addEventListener('error', function(e) {
+        var box = document.getElementById('boot-error-box');
+        if (box) {
+          box.style.display = 'block';
+          box.textContent += 'ERROR: ' + (e.message || e) + '\n' + (e.filename || '') + ':' + (e.lineno || '') + '\n\n';
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        var box = document.getElementById('boot-error-box');
+        if (box) {
+          box.style.display = 'block';
+          box.textContent += 'PROMISE ERROR: ' + (e.reason && e.reason.stack ? e.reason.stack : e.reason) + '\n\n';
+        }
+      });
+    </script>
   </head>
   <body>
+    <div id="boot-error-box"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
