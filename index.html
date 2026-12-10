@@ -1,5 +1,5 @@
 ﻿<!doctype html>
-<html lang="en" style="background:#05070a;">
+<html lang="en" style="background:#05070b;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -12,54 +12,57 @@
         padding: 0;
         width: 100%;
         height: 100%;
-        background-color: #05070a;
+        background-color: #05070b;
         color: #ffffff;
         overflow: hidden;
         -webkit-transform: translateZ(0);
         transform: translateZ(0);
       }
-      /* Eliminate heavy GPU blur lag on Android 10 car head units */
+      /* Disable Mali GPU heavy blur on Android 10 head units */
       *, *::before, *::after {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
-      #boot-error-box {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 999999;
-        background: #0a0c10;
-        color: #ff5555;
-        padding: 20px;
-        font-family: monospace;
-        font-size: 14px;
-        overflow: auto;
-        white-space: pre-wrap;
-      }
     </style>
     <script>
-      window.addEventListener('error', function(e) {
-        var box = document.getElementById('boot-error-box');
-        if (box) {
-          box.style.display = 'block';
-          box.textContent += 'ERROR: ' + (e.message || e) + '\n' + (e.filename || '') + ':' + (e.lineno || '') + '\n\n';
-        }
-      });
+      // Global Live GPS Telemetry Store (accessible by all modules)
+      window.__allionGps = {
+        speedKmh: 0,
+        heading: 0,
+        altitude: 0,
+        accuracy: 999,
+        lat: null,
+        lng: null,
+        hasFix: false,
+        tripKm: 0,
+        lastUpdated: 0
+      };
 
-      // 1. Native Android TTS Bridge
+      // 1. Native Android Multi-Language TTS Bridge (Supports ja-JP & en-US)
       (function() {
-        function speakNative(text, rate, pitch) {
+        function speakNative(text, lang, rate, pitch) {
           if (!text) return;
           try {
             if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech) {
               window.Capacitor.Plugins.TextToSpeech.speak({
                 text: String(text),
-                lang: 'en-US',
+                lang: lang || 'en-US',
                 rate: rate || 1.0,
                 pitch: pitch || 1.0,
                 volume: 1.0,
                 category: 'ambient'
-              }).catch(function() {});
+              }).catch(function() {
+                // Fallback to en-US if ja-JP voice pack is missing on head unit
+                if (lang && lang !== 'en-US') {
+                  window.Capacitor.Plugins.TextToSpeech.speak({
+                    text: String(text),
+                    lang: 'en-US',
+                    rate: rate || 1.0,
+                    pitch: pitch || 1.0,
+                    volume: 1.0
+                  }).catch(function() {});
+                }
+              });
             }
           } catch (e) {}
         }
@@ -74,17 +77,17 @@
             pause: function() {}, resume: function() {},
             speak: function(u) {
               var txt = u && u.text ? u.text : String(u || '');
-              speakNative(txt, u && u.rate, u && u.pitch);
+              speakNative(txt, u && u.lang, u && u.rate, u && u.pitch);
               if (u && typeof u.onend === 'function') setTimeout(u.onend, Math.max(1200, txt.length * 65));
             }
           };
-          window.SpeechSynthesisUtterance = function(t) { this.text = t || ''; this.rate = 1; this.pitch = 1; };
+          window.SpeechSynthesisUtterance = function(t) { this.text = t || ''; this.lang = 'en-US'; this.rate = 1; this.pitch = 1; };
         } else {
           var origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
           window.speechSynthesis.speak = function(u) {
             var txt = u && u.text ? u.text : '';
             if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
-              speakNative(txt, u && u.rate, u && u.pitch);
+              speakNative(txt, u && u.lang, u && u.rate, u && u.pitch);
               if (u && typeof u.onend === 'function') setTimeout(u.onend, Math.max(1200, txt.length * 65));
             } else {
               origSpeak(u);
@@ -93,66 +96,140 @@
         }
       })();
 
-      // 2. Native Android GPS + Microphone Permission & Live Geolocation Bridge
-      document.addEventListener('deviceready', requestCarPermissions, false);
-      window.addEventListener('load', function() {
-        setTimeout(requestCarPermissions, 800);
-      });
-
-      var permsRequested = false;
-      function requestCarPermissions() {
-        if (permsRequested) return;
-        permsRequested = true;
-
-        // Request Native GPS Permission via Capacitor Geolocation
-        try {
-          if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation) {
-            window.Capacitor.Plugins.Geolocation.requestPermissions().catch(function() {});
-          }
-        } catch (e) {}
-
-        // Request Native Microphone Permission via getUserMedia
-        try {
-          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            navigator.mediaDevices.getUserMedia({ audio: true })
-              .then(function(stream) {
-                stream.getTracks().forEach(function(t) { t.stop(); });
-              })
-              .catch(function() {});
-          }
-        } catch (e) {}
-      }
-
-      // Override browser navigator.geolocation with Native Capacitor Geolocation for Car Head Units
+      // 2. Native Android GPS + Microphone Permission & Haversine Fallback Speed Bridge
       (function() {
+        var prevLat = null, prevLng = null, prevTime = 0;
+
+        function toRad(d) { return d * Math.PI / 180; }
+        function calcDistMeters(lat1, lon1, lat2, lon2) {
+          var R = 6371000;
+          var dLat = toRad(lat2 - lat1);
+          var dLon = toRad(lon2 - lon1);
+          var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                  Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                  Math.sin(dLon / 2) * Math.sin(dLon / 2);
+          return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+        function calcBearing(lat1, lon1, lat2, lon2) {
+          var y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+          var x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                  Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+          return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+        }
+
+        function enrichPosition(pos) {
+          if (!pos || !pos.coords) return pos;
+          var now = pos.timestamp || Date.now();
+          var lat = pos.coords.latitude;
+          var lng = pos.coords.longitude;
+          var speedMs = pos.coords.speed;
+          var heading = pos.coords.heading;
+          var acc = pos.coords.accuracy || 50;
+
+          if (prevLat !== null && prevLng !== null && now > prevTime) {
+            var dt = (now - prevTime) / 1000;
+            var dist = calcDistMeters(prevLat, prevLng, lat, lng);
+            if (dt >= 0.4 && dist > 1.5 && dist < 250 && acc < 80) {
+              window.__allionGps.tripKm += dist / 1000;
+              if (speedMs === null || speedMs === undefined || isNaN(speedMs) || speedMs < 0) {
+                speedMs = dist / dt;
+              }
+              if (heading === null || heading === undefined || isNaN(heading)) {
+                heading = calcBearing(prevLat, prevLng, lat, lng);
+              }
+            }
+          }
+
+          prevLat = lat;
+          prevLng = lng;
+          prevTime = now;
+
+          var safeSpeedMs = (typeof speedMs === 'number' && !isNaN(speedMs) && speedMs >= 0) ? speedMs : 0;
+          if (safeSpeedMs < 0.6) safeSpeedMs = 0; // Filter GPS drift when parked
+
+          window.__allionGps.speedKmh = Math.round(safeSpeedMs * 3.6);
+          window.__allionGps.heading = (typeof heading === 'number' && !isNaN(heading)) ? Math.round(heading) : window.__allionGps.heading;
+          window.__allionGps.altitude = (typeof pos.coords.altitude === 'number' && !isNaN(pos.coords.altitude)) ? Math.round(pos.coords.altitude) : window.__allionGps.altitude;
+          window.__allionGps.accuracy = Math.round(acc);
+          window.__allionGps.lat = lat;
+          window.__allionGps.lng = lng;
+          window.__allionGps.hasFix = true;
+          window.__allionGps.lastUpdated = Date.now();
+
+          return {
+            timestamp: now,
+            coords: {
+              latitude: lat,
+              longitude: lng,
+              altitude: pos.coords.altitude || 0,
+              accuracy: acc,
+              altitudeAccuracy: pos.coords.altitudeAccuracy || null,
+              heading: window.__allionGps.heading,
+              speed: safeSpeedMs
+            }
+          };
+        }
+
+        var permsRequested = false;
+        function requestCarPermissions() {
+          if (permsRequested) return;
+          permsRequested = true;
+
+          try {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation) {
+              window.Capacitor.Plugins.Geolocation.requestPermissions().catch(function() {});
+            }
+          } catch (e) {}
+
+          try {
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+              navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(function(stream) { stream.getTracks().forEach(function(t) { t.stop(); }); })
+                .catch(function() {});
+            }
+          } catch (e) {}
+        }
+
         function attachNativeGeo() {
           if (!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation)) return;
           var NativeGeo = window.Capacitor.Plugins.Geolocation;
 
           navigator.geolocation.getCurrentPosition = function(success, error, options) {
             NativeGeo.getCurrentPosition(options || { enableHighAccuracy: true, timeout: 10000 })
-              .then(function(pos) { if (success) success(pos); })
+              .then(function(pos) { if (success) success(enrichPosition(pos)); })
               .catch(function(err) { if (error) error(err); });
           };
 
           navigator.geolocation.watchPosition = function(success, error, options) {
-            var watchId = null;
             NativeGeo.watchPosition(options || { enableHighAccuracy: true, maximumAge: 1000 }, function(pos, err) {
               if (err) { if (error) error(err); return; }
-              if (pos && success) success(pos);
-            }).then(function(id) { watchId = id; });
-            return watchId || 1;
+              if (pos && success) success(enrichPosition(pos));
+            }).catch(function() {});
+            return 1;
           };
+
+          // Always start an ambient GPS watch so HUD & Trip Computer stay live
+          try {
+            NativeGeo.watchPosition({ enableHighAccuracy: true, maximumAge: 1000 }, function(pos) {
+              if (pos) enrichPosition(pos);
+            }).catch(function() {});
+          } catch (e) {}
         }
-        attachNativeGeo();
-        window.addEventListener('load', attachNativeGeo);
+
+        document.addEventListener('deviceready', function() {
+          requestCarPermissions();
+          attachNativeGeo();
+        }, false);
+
+        window.addEventListener('load', function() {
+          setTimeout(requestCarPermissions, 600);
+          attachNativeGeo();
+        });
       })();
     </script>
   </head>
   <body>
-    <div id="boot-error-box"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

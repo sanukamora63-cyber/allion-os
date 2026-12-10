@@ -7,6 +7,7 @@ const GITHUB_USER = 'sanukamora63-cyber';
 const GITHUB_REPO = 'allion-os';
 const OTA_MANIFEST_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/ota/version.json`;
 const OTA_BUNDLE_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/ota/bundle.zip`;
+const DIRECT_APK_URL = `https://github.com/${GITHUB_USER}/${GITHUB_REPO}/releases/download/ota-latest/app-debug.apk`;
 
 export type OtaState =
   | 'IDLE'
@@ -41,7 +42,7 @@ export function useOtaUpdater() {
     if (!Capacitor.isNativePlatform()) {
       if (!silent) {
         setOtaState('CHECKING');
-        setTimeout(() => setOtaState('UP_TO_DATE'), 800);
+        setTimeout(() => setOtaState('UP_TO_DATE'), 500);
       }
       return;
     }
@@ -83,19 +84,16 @@ export function useOtaUpdater() {
       setOtaState('DOWNLOADING');
       setErrorDetail(null);
 
-      // 1. Download zip via WebView Chromium fetch (proven working on Android 10 head unit)
       const zipRes = await fetch(
         `${OTA_BUNDLE_URL}?v=${encodeURIComponent(latestVersion)}&t=${Date.now()}`,
         { cache: 'no-store' }
       );
-      if (!zipRes.ok) {
-        throw new Error(`Bundle HTTP ${zipRes.status}`);
-      }
+      if (!zipRes.ok) throw new Error(`Bundle HTTP ${zipRes.status}`);
+
       const arrayBuf = await zipRes.arrayBuffer();
       const base64Data = arrayBufferToBase64(arrayBuf);
-
-      // 2. Save locally to Android cache directory
       const fileName = `allion_ota_${latestVersion.replace(/[^a-zA-Z0-9._-]/g, '_')}.zip`;
+
       await Filesystem.writeFile({
         path: fileName,
         data: base64Data,
@@ -107,18 +105,25 @@ export function useOtaUpdater() {
         directory: Directory.Cache,
       });
 
-      // 3. Install from local file:// URI (bypasses Java OkHttp SSL error completely)
       const downloaded = await CapacitorUpdater.download({
         url: uri,
         version: latestVersion,
       });
 
-      await CapacitorUpdater.set({ id: downloaded.id });
+      await CapacitorUpdater.next({ id: downloaded.id });
+      setOtaState('READY_NEXT_BOOT');
+      setTimeout(() => {
+        window.location.reload();
+      }, 900);
     } catch (err) {
       setErrorDetail(err instanceof Error ? err.message : String(err));
       setOtaState('ERROR');
     }
   }, [latestVersion]);
+
+  const openDirectApk = useCallback(() => {
+    window.open(DIRECT_APK_URL, '_system');
+  }, []);
 
   const dismissUpdate = useCallback(() => {
     setDismissed(true);
@@ -126,12 +131,10 @@ export function useOtaUpdater() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-
     CapacitorUpdater.notifyAppReady().catch(() => {});
     const timer = window.setTimeout(() => {
       checkForUpdate(true);
-    }, 3000);
-
+    }, 3500);
     return () => window.clearTimeout(timer);
   }, [checkForUpdate]);
 
@@ -144,6 +147,7 @@ export function useOtaUpdater() {
     checkForUpdate,
     installUpdateNow,
     applyNow: installUpdateNow,
+    openDirectApk,
     dismissUpdate,
   };
 }

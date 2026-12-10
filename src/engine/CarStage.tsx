@@ -47,7 +47,6 @@ export const CarStage: React.FC = () => {
   const isNight = useCarStore((s) => s.isNight);
   const isRaining = useCarStore((s) => s.isRaining);
   const headlightsOn = useCarStore((s) => s.headlightsOn);
-  const driveMode = useCarStore((s) => s.driveMode);
   const tickPhysics = useCarStore((s) => s.tickPhysics);
 
   const updateCal = (key: keyof CarCalibration, value: number) => {
@@ -67,26 +66,25 @@ export const CarStage: React.FC = () => {
     let nearBgOffset = 0;
     let wheelAngle = 0;
 
-    const roadGrain = Array.from({ length: 45 }, () => ({
+    const roadGrain = Array.from({ length: 40 }, () => ({
       x: Math.random() * 640,
       y: Math.random(),
       w: 2 + Math.random() * 10,
       a: 0.04 + Math.random() * 0.08,
     }));
 
-    const stars = Array.from({ length: 30 }, () => ({
+    const stars = Array.from({ length: 28 }, () => ({
       x: Math.random() * 640,
       y: Math.random() * 170,
-      r: 0.6 + Math.random() * 1.0,
+      r: 0.8 + Math.random() * 1.0,
       a: 0.3 + Math.random() * 0.55,
     }));
 
-    const raindrops = Array.from({ length: 70 }, () => ({
+    const raindrops = Array.from({ length: 65 }, () => ({
       x: Math.random() * 700,
       y: Math.random() * 360,
       len: 10 + Math.random() * 12,
       vy: 420 + Math.random() * 240,
-      alpha: 0.2 + Math.random() * 0.3,
     }));
 
     const render = (now: number) => {
@@ -95,21 +93,17 @@ export const CarStage: React.FC = () => {
 
       tickPhysics(dt);
       const state = useCarStore.getState();
-      const v = state.speed;
+      const gpsSpeed = (window as any).__allionGps?.hasFix ? (window as any).__allionGps.speedKmh : 0;
+      const v = Math.max(state.speed || 0, gpsSpeed || 0);
       const mode = state.driveMode;
       const night = state.isNight;
       const rain = state.isRaining;
 
-      // Smooth GPU-only rotation for front & rear wheels (no heavy CSS blur filter)
       wheelAngle = (wheelAngle + v * 52 * dt) % 360;
       const wheelTransform = `translate3d(-50%, -50%, 0) rotate(${wheelAngle}deg)`;
 
-      if (wheelFrontRef.current) {
-        wheelFrontRef.current.style.transform = wheelTransform;
-      }
-      if (wheelRearRef.current) {
-        wheelRearRef.current.style.transform = wheelTransform;
-      }
+      if (wheelFrontRef.current) wheelFrontRef.current.style.transform = wheelTransform;
+      if (wheelRearRef.current) wheelRearRef.current.style.transform = wheelTransform;
 
       const canvas = canvasRef.current;
       if (canvas) {
@@ -120,44 +114,20 @@ export const CarStage: React.FC = () => {
           const horizonY = h * 0.55;
           const roadStartY = h * 0.64;
 
-          // 1. SKY GRADIENT
           const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
           if (rain) {
-            if (night) {
-              skyGrad.addColorStop(0, '#04070c');
-              skyGrad.addColorStop(1, '#141d2b');
-            } else {
-              skyGrad.addColorStop(0, '#364454');
-              skyGrad.addColorStop(1, '#7c8b99');
-            }
+            skyGrad.addColorStop(0, night ? '#04070c' : '#364454');
+            skyGrad.addColorStop(1, night ? '#141d2b' : '#7c8b99');
           } else if (mode === 'SPORT') {
-            if (night) {
-              skyGrad.addColorStop(0, '#090306');
-              skyGrad.addColorStop(1, '#451219');
-            } else {
-              skyGrad.addColorStop(0, '#3b2435');
-              skyGrad.addColorStop(0.5, '#8c3b3b');
-              skyGrad.addColorStop(1, '#f5b878');
-            }
+            skyGrad.addColorStop(0, night ? '#090306' : '#3b2435');
+            skyGrad.addColorStop(1, night ? '#451219' : '#f5b878');
           } else if (mode === 'ECO') {
-            if (night) {
-              skyGrad.addColorStop(0, '#030d0c');
-              skyGrad.addColorStop(1, '#0f3d36');
-            } else {
-              skyGrad.addColorStop(0, '#4f8691');
-              skyGrad.addColorStop(0.5, '#96c5bf');
-              skyGrad.addColorStop(1, '#eaf3e6');
-            }
+            skyGrad.addColorStop(0, night ? '#030d0c' : '#4f8691');
+            skyGrad.addColorStop(1, night ? '#0f3d36' : '#eaf3e6');
           } else {
-            if (night) {
-              skyGrad.addColorStop(0, '#060a14');
-              skyGrad.addColorStop(0.55, '#101a2e');
-              skyGrad.addColorStop(1, '#1e2c42');
-            } else {
-              skyGrad.addColorStop(0, '#5f84a6');
-              skyGrad.addColorStop(0.5, '#aec4d6');
-              skyGrad.addColorStop(1, '#ebdec8');
-            }
+            skyGrad.addColorStop(0, night ? '#060a14' : '#5f84a6');
+            skyGrad.addColorStop(0.55, night ? '#101a2e' : '#aec4d6');
+            skyGrad.addColorStop(1, night ? '#1e2c42' : '#ebdec8');
           }
           ctx.fillStyle = skyGrad;
           ctx.fillRect(0, 0, w, horizonY + 8);
@@ -165,11 +135,10 @@ export const CarStage: React.FC = () => {
           if (!rain && night) {
             stars.forEach((st) => {
               ctx.fillStyle = `rgba(255,255,255,${st.a})`;
-              ctx.fillRect(st.x, st.y, st.r * 1.5, st.r * 1.5);
+              ctx.fillRect(st.x, st.y, st.r * 1.4, st.r * 1.4);
             });
           }
 
-          // 2. LAYERED PARALLAX MOUNTAINS
           const pxPerSec = v * 11;
           farBgOffset = (farBgOffset + pxPerSec * 0.04 * dt) % w;
           nearBgOffset = (nearBgOffset + pxPerSec * 0.11 * dt) % w;
@@ -206,7 +175,6 @@ export const CarStage: React.FC = () => {
           ctx.closePath();
           ctx.fill();
 
-          // 3. HIGHWAY GUARDRAIL & POSTS
           postOffset = (postOffset + pxPerSec * 0.65 * dt) % 90;
           ctx.fillStyle = night ? 'rgba(148,163,184,0.22)' : 'rgba(226,232,240,0.55)';
           ctx.fillRect(0, roadStartY - 6, w, 2);
@@ -217,7 +185,6 @@ export const CarStage: React.FC = () => {
             ctx.fillRect(x, roadStartY - 7, 2, 2);
           }
 
-          // 4. ASPHALT ROAD
           const roadGrad = ctx.createLinearGradient(0, roadStartY, 0, h);
           if (night || rain) {
             roadGrad.addColorStop(0, rain && !night ? '#454e59' : mode === 'SPORT' ? '#1c1215' : '#161c26');
@@ -265,7 +232,6 @@ export const CarStage: React.FC = () => {
             ctx.fillRect(x, laneY, 55, 3);
           }
 
-          // 5. RAIN STREAKS
           if (rain) {
             const slantX = -(80 + v * 3.2);
             ctx.lineWidth = 1;
@@ -279,7 +245,6 @@ export const CarStage: React.FC = () => {
                 r.x = Math.random() * (w + 180);
               }
               if (r.x < -30) r.x = w + Math.random() * 80;
-
               ctx.moveTo(r.x, r.y);
               ctx.lineTo(r.x + (slantX / r.vy) * r.len, r.y + r.len);
             });
@@ -296,22 +261,23 @@ export const CarStage: React.FC = () => {
   }, [tickPhysics]);
 
   const pitchAngle = isAccelerating ? -0.9 : isBraking ? 1.3 : 0;
-  const microBounce = speed > 15 ? Math.sin(speed * 1.3) * 0.55 : 0;
+  const microBounce = speed > 15 ? Math.sin(speed * 1.3) * 0.5 : 0;
 
   return (
-    <div className="relative w-full h-full bg-[#05070b] flex items-center justify-center overflow-hidden select-none border-0 outline-none">
+    <div className="relative w-full h-full bg-[#05070b] flex items-center justify-center overflow-hidden select-none">
       <canvas
         ref={canvasRef}
         width={640}
         height={360}
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none border-0 outline-none block"
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%' }}
+        className="object-cover pointer-events-none block"
       />
 
       <button
         onClick={() => setShowCalibrate((s) => !s)}
-        className="absolute top-14 right-5 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 border border-white/15 text-[11px] text-white/90 cursor-pointer"
+        className="absolute top-14 right-5 z-30 flex items-center px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] text-white/90 cursor-pointer"
       >
-        {showCalibrate ? <Check size={12} className="text-emerald-400" /> : <Sliders size={12} />}
+        {showCalibrate ? <Check size={12} className="text-emerald-400 mr-1.5" /> : <Sliders size={12} className="mr-1.5" />}
         <span>{showCalibrate ? 'Done' : 'Align'}</span>
       </button>
 
@@ -322,12 +288,11 @@ export const CarStage: React.FC = () => {
         </div>
       ) : (
         <div
-          className="relative z-10 w-[56%] max-w-[640px] bg-transparent border-0"
+          className="relative z-10 w-[56%] max-w-[640px]"
           style={{
             transform: `translate3d(0, ${58 + microBounce}px, 0) rotate(${pitchAngle}deg)`,
           }}
         >
-          {/* Ground Contact Shadow (no heavy CSS filter blur) */}
           <div
             className="absolute left-[6%] right-[6%] bottom-[3%] h-[18px] rounded-full pointer-events-none"
             style={{
@@ -376,7 +341,7 @@ export const CarStage: React.FC = () => {
             decoding="sync"
             loading="eager"
             onError={() => setImgMissing(true)}
-            className="w-full h-auto block relative z-10 pointer-events-none bg-transparent border-0"
+            className="w-full h-auto block relative z-10 pointer-events-none"
           />
 
           {!wheelMissing && (
@@ -388,13 +353,12 @@ export const CarStage: React.FC = () => {
                 decoding="sync"
                 loading="eager"
                 onError={() => setWheelMissing(true)}
-                className="absolute z-20 rounded-full pointer-events-none bg-transparent border-0"
+                className="absolute z-20 rounded-full pointer-events-none block"
                 style={{
                   left: `${cal.rearWheelX}%`,
                   top: `${cal.wheelY}%`,
                   width: `${cal.wheelSize}%`,
-                  aspectRatio: '1 / 1',
-                  objectFit: 'contain',
+                  height: 'auto',
                   transform: 'translate3d(-50%, -50%, 0)',
                 }}
               />
@@ -404,13 +368,12 @@ export const CarStage: React.FC = () => {
                 alt=""
                 decoding="sync"
                 loading="eager"
-                className="absolute z-20 rounded-full pointer-events-none bg-transparent border-0"
+                className="absolute z-20 rounded-full pointer-events-none block"
                 style={{
                   left: `${cal.frontWheelX}%`,
                   top: `${cal.wheelY}%`,
                   width: `${cal.wheelSize}%`,
-                  aspectRatio: '1 / 1',
-                  objectFit: 'contain',
+                  height: 'auto',
                   transform: 'translate3d(-50%, -50%, 0)',
                 }}
               />
@@ -420,7 +383,7 @@ export const CarStage: React.FC = () => {
       )}
 
       {showCalibrate && (
-        <div className="absolute right-5 top-24 z-30 w-60 p-4 rounded-2xl bg-black/90 border border-white/15 text-xs text-white space-y-2">
+        <div className="absolute right-5 top-24 z-30 w-60 p-4 rounded-2xl bg-black/95 border border-white/15 text-xs text-white space-y-2">
           <div className="flex items-center justify-between font-semibold">
             <span>Wheel & Light Align</span>
             <button

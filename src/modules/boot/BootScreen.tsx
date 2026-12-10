@@ -48,55 +48,22 @@ function playTone(type: 'welcome' | 'seatbelt' | 'os_reveal') {
         osc.stop(t + 0.2);
       });
     } else {
-      const sweepOsc = ctx.createOscillator();
-      const sweepGain = ctx.createGain();
-      sweepOsc.type = 'sine';
-      sweepOsc.frequency.setValueAtTime(220, now);
-      sweepOsc.frequency.exponentialRampToValueAtTime(523.25, now + 0.55);
-      sweepGain.gain.setValueAtTime(0.001, now);
-      sweepGain.gain.exponentialRampToValueAtTime(0.09, now + 0.22);
-      sweepGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.15);
-      sweepOsc.connect(sweepGain).connect(ctx.destination);
-      sweepOsc.start(now);
-      sweepOsc.stop(now + 1.2);
-
       [523.25, 659.25, 783.99, 1046.5, 1567.98].forEach((freq, i) => {
-        const t = now + 0.12 + i * 0.11;
+        const t = now + 0.08 + i * 0.1;
         const osc = ctx.createOscillator();
-        const harmonic = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        harmonic.type = 'sine';
         osc.frequency.setValueAtTime(freq, t);
-        harmonic.frequency.setValueAtTime(freq * 2, t);
-        const peak = i === 4 ? 0.15 : 0.075;
+        const peak = i === 4 ? 0.14 : 0.075;
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.exponentialRampToValueAtTime(peak, t + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0006, t + 1.05);
-        osc.connect(gain);
-        harmonic.connect(gain);
-        gain.connect(ctx.destination);
+        gain.gain.exponentialRampToValueAtTime(0.0006, t + 0.95);
+        osc.connect(gain).connect(ctx.destination);
         osc.start(t);
-        harmonic.start(t);
-        osc.stop(t + 1.1);
-        harmonic.stop(t + 1.1);
+        osc.stop(t + 1.0);
       });
     }
   } catch {}
-}
-
-async function waitForVoices(): Promise<SpeechSynthesisVoice[]> {
-  if (!('speechSynthesis' in window)) return [];
-  const existing = window.speechSynthesis.getVoices();
-  if (existing.length > 0) return existing;
-
-  return new Promise((resolve) => {
-    const timer = window.setTimeout(() => resolve(window.speechSynthesis.getVoices()), 500);
-    window.speechSynthesis.onvoiceschanged = () => {
-      window.clearTimeout(timer);
-      resolve(window.speechSynthesis.getVoices());
-    };
-  });
 }
 
 async function speakReliable(
@@ -108,15 +75,12 @@ async function speakReliable(
 ): Promise<void> {
   if (!isStillActive()) return;
   if (!('speechSynthesis' in window)) {
-    await new Promise((r) => setTimeout(r, 2000));
+    await new Promise((r) => setTimeout(r, 1800));
     return;
   }
 
-  const voices = await waitForVoices();
-  if (!isStillActive()) return;
-
   window.speechSynthesis.cancel();
-  await new Promise((r) => setTimeout(r, 120));
+  await new Promise((r) => setTimeout(r, 100));
   if (!isStillActive()) return;
 
   return new Promise((resolve) => {
@@ -128,19 +92,16 @@ async function speakReliable(
       setActiveUtterance(null);
       resolve();
     };
-
     const timer = window.setTimeout(finish, maxMs);
 
     try {
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = lang;
       utter.rate = rate;
       utter.pitch = 1.0;
 
+      const voices = window.speechSynthesis.getVoices() || [];
       const prefix = lang.slice(0, 2).toLowerCase();
       const matchedVoice =
         voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && /google|natural/i.test(v.name)) ||
@@ -150,7 +111,6 @@ async function speakReliable(
       setActiveUtterance(utter);
       utter.onend = finish;
       utter.onerror = finish;
-
       window.speechSynthesis.speak(utter);
     } catch {
       finish();
@@ -170,53 +130,53 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     const runAutoBoot = async () => {
-      await sleep(300);
+      await sleep(250);
       if (!isActive()) return;
       playTone('welcome');
 
       setPhase('JP_INTRO');
-      await sleep(400);
+      await sleep(300);
       if (!isActive()) return;
 
       await speakReliable(
         'トヨタ・アリオン240へようこそ。安全で快適なドライブをお楽しみください。',
         'ja-JP',
-        0.92,
-        6500,
+        0.95,
+        5500,
         isActive
       );
       if (!isActive()) return;
 
-      await sleep(350);
+      await sleep(250);
       if (!isActive()) return;
 
       setPhase('SEATBELT');
       playTone('seatbelt');
-      await sleep(350);
+      await sleep(250);
       if (!isActive()) return;
 
       await speakReliable(
         'Welcome Sankalpa. Please fasten your seatbelt before driving.',
         'en-US',
         0.95,
-        5000,
+        4500,
         isActive
       );
       if (!isActive()) return;
 
-      await sleep(300);
+      await sleep(200);
       if (!isActive()) return;
 
       setPhase('READY');
       playTone('os_reveal');
 
-      await sleep(650);
+      await sleep(550);
       if (!isActive()) return;
 
       setPhase('REVEAL');
       onRevealStart();
 
-      await sleep(500);
+      await sleep(450);
       if (isActive()) onComplete();
     };
 
@@ -240,30 +200,28 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
 
   return (
     <div
-      className={`fixed inset-0 z-50 bg-[#05070b] text-white flex flex-col items-center justify-between py-10 px-8 select-none overflow-hidden transition-opacity duration-500 ${
+      style={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      className={`fixed z-50 bg-[#05070b] text-white flex flex-col items-center justify-between py-10 px-8 select-none overflow-hidden transition-opacity duration-500 ${
         phase === 'REVEAL' ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Top Skip Button */}
       <button
         onClick={handleSkip}
-        className="absolute top-5 right-6 z-30 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-300 active:scale-95"
+        className="absolute top-5 right-6 z-30 flex items-center px-4 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-300 active:scale-95"
       >
-        <span>Skip</span>
+        <span className="mr-1.5">Skip</span>
         <SkipForward size={13} />
       </button>
 
-      {/* Top Tag */}
       <div className="pt-2 text-center">
         <span className="inline-block px-4 py-1 rounded-full border border-cyan-500/40 bg-cyan-500/10 text-xs tracking-[0.35em] text-cyan-300 uppercase font-semibold">
-          TOYOTA ALLION 240 • OTA LIVE EDITION
+          TOYOTA ALLION 240 • ULTIMATE OS
         </span>
       </div>
 
-      {/* Center Owner Signature & Glowing Accent Bar (Zero GPU Lag) */}
       <div
-        className={`flex flex-col items-center text-center transition-all duration-700 ${
-          visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+        className={`flex flex-col items-center text-center transition-opacity duration-700 ${
+          visible ? 'opacity-100' : 'opacity-0'
         }`}
       >
         <div className="text-xs tracking-[0.45em] text-slate-400 uppercase mb-3">
@@ -272,25 +230,24 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
         <h1 className="text-3xl sm:text-5xl font-light tracking-[0.2em] text-white uppercase">
           SANKALPA WITHANAARACHCHI
         </h1>
-        <div className="mt-6 w-64 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
+        <div className="mt-6 w-72 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
       </div>
 
-      {/* Bottom Status & Seatbelt Alert */}
       <div className="h-16 flex flex-col items-center justify-center text-center">
         {(phase === 'WELCOME' || phase === 'JP_INTRO') && (
-          <div className="space-y-1">
+          <div>
             <div className="text-base font-normal text-white">
               トヨタ・アリオン240へようこそ。安全で快適なドライブをお楽しみください。
             </div>
-            <div className="text-xs tracking-[0.22em] text-slate-400 uppercase">
+            <div className="text-xs tracking-[0.22em] text-slate-400 uppercase mt-1">
               Welcome to Toyota Allion 240
             </div>
           </div>
         )}
 
         {phase === 'SEATBELT' && (
-          <div className="flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-red-500/20 border border-red-400/60 text-red-200">
-            <ShieldAlert size={18} className="text-red-400" />
+          <div className="flex items-center px-5 py-2.5 rounded-full bg-red-500/20 border border-red-400/60 text-red-200">
+            <ShieldAlert size={18} className="text-red-400 mr-2.5" />
             <span className="text-xs font-bold tracking-[0.2em] uppercase">
               Welcome Sankalpa • Please Fasten Your Seatbelt
             </span>
@@ -306,4 +263,3 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
     </div>
   );
 };
-
