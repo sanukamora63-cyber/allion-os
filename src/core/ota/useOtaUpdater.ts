@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 
 const GITHUB_USER = 'sanukamora63-cyber';
 const GITHUB_REPO = 'allion-os';
@@ -15,6 +16,19 @@ export type OtaState =
   | 'READY_NEXT_BOOT'
   | 'UP_TO_DATE'
   | 'ERROR';
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(
+      null,
+      Array.from(bytes.subarray(i, i + chunkSize))
+    );
+  }
+  return btoa(binary);
+}
 
 export function useOtaUpdater() {
   const [otaState, setOtaState] = useState<OtaState>('IDLE');
@@ -68,10 +82,37 @@ export function useOtaUpdater() {
     try {
       setOtaState('DOWNLOADING');
       setErrorDetail(null);
+
+      // 1. Download zip via WebView Chromium fetch (proven working on Android 10 head unit)
+      const zipRes = await fetch(
+        `${OTA_BUNDLE_URL}?v=${encodeURIComponent(latestVersion)}&t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      if (!zipRes.ok) {
+        throw new Error(`Bundle HTTP ${zipRes.status}`);
+      }
+      const arrayBuf = await zipRes.arrayBuffer();
+      const base64Data = arrayBufferToBase64(arrayBuf);
+
+      // 2. Save locally to Android cache directory
+      const fileName = `allion_ota_${latestVersion.replace(/[^a-zA-Z0-9._-]/g, '_')}.zip`;
+      await Filesystem.writeFile({
+        path: fileName,
+        data: base64Data,
+        directory: Directory.Cache,
+      });
+
+      const { uri } = await Filesystem.getUri({
+        path: fileName,
+        directory: Directory.Cache,
+      });
+
+      // 3. Install from local file:// URI (bypasses Java OkHttp SSL error completely)
       const downloaded = await CapacitorUpdater.download({
-        url: `${OTA_BUNDLE_URL}?v=${encodeURIComponent(latestVersion)}&t=${Date.now()}`,
+        url: uri,
         version: latestVersion,
       });
+
       await CapacitorUpdater.set({ id: downloaded.id });
     } catch (err) {
       setErrorDetail(err instanceof Error ? err.message : String(err));
