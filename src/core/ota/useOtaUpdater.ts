@@ -6,7 +6,14 @@ const GITHUB_USER = 'sanukamora63-cyber';
 const GITHUB_REPO = 'allion-os';
 const OTA_RELEASE_API = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/tags/ota-latest`;
 
-export type OtaState = 'IDLE' | 'CHECKING' | 'AVAILABLE' | 'DOWNLOADING' | 'UP_TO_DATE' | 'ERROR';
+export type OtaState =
+  | 'IDLE'
+  | 'CHECKING'
+  | 'AVAILABLE'
+  | 'DOWNLOADING'
+  | 'READY_NEXT_BOOT'
+  | 'UP_TO_DATE'
+  | 'ERROR';
 
 export function useOtaUpdater() {
   const [otaState, setOtaState] = useState<OtaState>('IDLE');
@@ -45,7 +52,6 @@ export function useOtaUpdater() {
         return;
       }
 
-      // New update found -> Notify user with Update Banner
       setLatestVersion(remoteVer);
       setDownloadUrl(asset.browser_download_url);
       setDismissed(false);
@@ -91,6 +97,7 @@ export function useOtaUpdater() {
     dismissed,
     checkForUpdate,
     installUpdateNow,
+    applyNow: installUpdateNow,
     dismissUpdate,
   };
 }
