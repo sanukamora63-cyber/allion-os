@@ -8,14 +8,15 @@ export default defineConfig({
     react(),
     tailwindcss(),
     legacy({
-      targets: ['chrome >= 64', 'android >= 7'],
+      targets: ['chrome >= 55', 'android >= 7'],
       renderLegacyChunks: true,
-      modernPolyfills: true,
+      renderModernChunks: false,
+      polyfills: true,
     }),
   ],
   base: './',
   build: {
     target: 'es2015',
-    cssTarget: 'chrome64',
+    cssTarget: 'chrome55',
   },
 })

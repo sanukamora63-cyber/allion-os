@@ -43,6 +43,70 @@
           box.textContent += 'PROMISE ERROR: ' + (e.reason && e.reason.stack ? e.reason.stack : e.reason) + '\n\n';
         }
       });
+
+      // Universal Native Android TTS Bridge for Car Head Units
+      (function() {
+        function speakNative(text, rate, pitch) {
+          if (!text) return;
+          try {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech) {
+              window.Capacitor.Plugins.TextToSpeech.speak({
+                text: String(text),
+                lang: 'en-US',
+                rate: rate || 1.0,
+                pitch: pitch || 1.0,
+                volume: 1.0,
+                category: 'ambient'
+              }).catch(function(err) { console.warn('Native TTS err:', err); });
+            }
+          } catch (e) {}
+        }
+
+        if (!window.speechSynthesis) {
+          window.speechSynthesis = {
+            speaking: false,
+            pending: false,
+            paused: false,
+            getVoices: function() { return []; },
+            cancel: function() {
+              try {
+                if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech) {
+                  window.Capacitor.Plugins.TextToSpeech.stop();
+                }
+              } catch (e) {}
+            },
+            pause: function() {},
+            resume: function() {},
+            speak: function(utterance) {
+              var txt = utterance && utterance.text ? utterance.text : String(utterance || '');
+              speakNative(txt, utterance && utterance.rate, utterance && utterance.pitch);
+              if (utterance && typeof utterance.onend === 'function') {
+                setTimeout(utterance.onend, Math.max(1200, txt.length * 65));
+              }
+            }
+          };
+          window.SpeechSynthesisUtterance = function(text) {
+            this.text = text || '';
+            this.rate = 1.0;
+            this.pitch = 1.0;
+            this.volume = 1.0;
+            this.lang = 'en-US';
+          };
+        } else {
+          var origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+          window.speechSynthesis.speak = function(utterance) {
+            var txt = utterance && utterance.text ? utterance.text : '';
+            if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+              speakNative(txt, utterance && utterance.rate, utterance && utterance.pitch);
+              if (utterance && typeof utterance.onend === 'function') {
+                setTimeout(utterance.onend, Math.max(1200, txt.length * 65));
+              }
+            } else {
+              origSpeak(utterance);
+            }
+          };
+        }
+      })();
     </script>
   </head>
   <body>
