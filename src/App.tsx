@@ -1,10 +1,16 @@
-import { useCallback, useState } from 'react';
+﻿import { useCallback, useState } from 'react';
 import { BootScreen } from './modules/boot/BootScreen';
 import { Dashboard } from './modules/dashboard/Dashboard';
 import { useOtaUpdater } from './core/ota/useOtaUpdater';
 
 export function App() {
-  useOtaUpdater();
+  const {
+    otaState,
+    latestVersion,
+    dismissed,
+    installUpdateNow,
+    dismissUpdate,
+  } = useOtaUpdater();
 
   const [revealing, setRevealing] = useState(false);
   const [booted, setBooted] = useState(false);
@@ -12,8 +18,11 @@ export function App() {
   const handleRevealStart = useCallback(() => setRevealing(true), []);
   const handleComplete = useCallback(() => setBooted(true), []);
 
+  const showUpdateBanner =
+    !dismissed && (otaState === 'AVAILABLE' || otaState === 'DOWNLOADING' || otaState === 'ERROR');
+
   return (
-    <div className="w-screen h-screen bg-[#05070b] overflow-hidden">
+    <div className="relative w-screen h-screen bg-[#05070b] overflow-hidden">
       <div
         className={`w-full h-full transition-all duration-1000 ease-out ${
           revealing || booted ? 'opacity-100 scale-100' : 'opacity-40 scale-95'
@@ -24,6 +33,45 @@ export function App() {
 
       {!booted && (
         <BootScreen onRevealStart={handleRevealStart} onComplete={handleComplete} />
+      )}
+
+      {showUpdateBanner && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[92%] max-w-xl rounded-2xl border border-cyan-400/50 bg-[#0b1220] px-5 py-3.5 shadow-2xl flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="h-3 w-3 rounded-full bg-cyan-400 animate-ping" />
+            <div>
+              <p className="text-sm font-bold tracking-wide text-white">
+                {otaState === 'DOWNLOADING'
+                  ? `Updating Allion OS to v${latestVersion}...`
+                  : otaState === 'ERROR'
+                  ? 'Update Failed — Check Wi-Fi'
+                  : `Allion OS v${latestVersion} Update Available`}
+              </p>
+              <p className="text-xs text-slate-300">
+                {otaState === 'DOWNLOADING'
+                  ? 'Downloading & applying new system build, please wait...'
+                  : 'New dashboard & system improvements ready to install.'}
+              </p>
+            </div>
+          </div>
+
+          {otaState !== 'DOWNLOADING' && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={dismissUpdate}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300 active:scale-95"
+              >
+                Later
+              </button>
+              <button
+                onClick={installUpdateNow}
+                className="px-4 py-2 rounded-xl bg-cyan-500 text-xs font-bold text-slate-950 active:scale-95"
+              >
+                {otaState === 'ERROR' ? 'Retry' : 'Update Now'}
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

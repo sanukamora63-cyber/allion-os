@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-// ⚠️ මෙතනට ඔයාගේ GitHub Username එක දාන්න
 const GITHUB_USER = 'sanukamora63-cyber';
 const GITHUB_REPO = 'allion-os';
 const OTA_RELEASE_API = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/tags/ota-latest`;
 
-export type OtaState = 'IDLE' | 'CHECKING' | 'DOWNLOADING' | 'READY_NEXT_BOOT' | 'UP_TO_DATE' | 'ERROR';
+export type OtaState = 'IDLE' | 'CHECKING' | 'AVAILABLE' | 'DOWNLOADING' | 'UP_TO_DATE' | 'ERROR';
 
 export function useOtaUpdater() {
   const [otaState, setOtaState] = useState<OtaState>('IDLE');
   const [currentVersion, setCurrentVersion] = useState<string>('1.0.0');
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
-  const [pendingBundleId, setPendingBundleId] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<boolean>(false);
 
   const checkForUpdate = useCallback(async (silent = false) => {
     if (!Capacitor.isNativePlatform()) {
@@ -45,39 +45,41 @@ export function useOtaUpdater() {
         return;
       }
 
-      // New update found -> Download silently in background
+      // New update found -> Notify user with Update Banner
       setLatestVersion(remoteVer);
-      setOtaState('DOWNLOADING');
-
-      const downloaded = await CapacitorUpdater.download({
-        url: asset.browser_download_url,
-        version: remoteVer,
-      });
-
-      // Stage update for next car ignition (safe — never reboots screen while driving!)
-      await CapacitorUpdater.next({ id: downloaded.id });
-      setPendingBundleId(downloaded.id);
-      setOtaState('READY_NEXT_BOOT');
+      setDownloadUrl(asset.browser_download_url);
+      setDismissed(false);
+      setOtaState('AVAILABLE');
     } catch {
       setOtaState(silent ? 'IDLE' : 'ERROR');
     }
   }, []);
 
-  const applyNow = useCallback(async () => {
-    if (!pendingBundleId || !Capacitor.isNativePlatform()) return;
+  const installUpdateNow = useCallback(async () => {
+    if (!downloadUrl || !latestVersion || !Capacitor.isNativePlatform()) return;
     try {
-      await CapacitorUpdater.set({ id: pendingBundleId });
-    } catch {}
-  }, [pendingBundleId]);
+      setOtaState('DOWNLOADING');
+      const downloaded = await CapacitorUpdater.download({
+        url: downloadUrl,
+        version: latestVersion,
+      });
+      await CapacitorUpdater.set({ id: downloaded.id });
+    } catch {
+      setOtaState('ERROR');
+    }
+  }, [downloadUrl, latestVersion]);
 
-  // Notify CapacitorUpdater that current bundle booted cleanly + run silent background check
+  const dismissUpdate = useCallback(() => {
+    setDismissed(true);
+  }, []);
+
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
     CapacitorUpdater.notifyAppReady().catch(() => {});
     const timer = window.setTimeout(() => {
       checkForUpdate(true);
-    }, 6000);
+    }, 4000);
 
     return () => window.clearTimeout(timer);
   }, [checkForUpdate]);
@@ -86,7 +88,9 @@ export function useOtaUpdater() {
     otaState,
     currentVersion,
     latestVersion,
+    dismissed,
     checkForUpdate,
-    applyNow,
+    installUpdateNow,
+    dismissUpdate,
   };
 }
