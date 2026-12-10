@@ -13,6 +13,13 @@
         background-color: #05070a;
         color: #ffffff;
         overflow: hidden;
+        -webkit-transform: translateZ(0);
+        transform: translateZ(0);
+      }
+      /* Eliminate heavy GPU blur lag on Android 10 car head units */
+      *, *::before, *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       #boot-error-box {
         display: none;
@@ -36,15 +43,8 @@
           box.textContent += 'ERROR: ' + (e.message || e) + '\n' + (e.filename || '') + ':' + (e.lineno || '') + '\n\n';
         }
       });
-      window.addEventListener('unhandledrejection', function(e) {
-        var box = document.getElementById('boot-error-box');
-        if (box) {
-          box.style.display = 'block';
-          box.textContent += 'PROMISE ERROR: ' + (e.reason && e.reason.stack ? e.reason.stack : e.reason) + '\n\n';
-        }
-      });
 
-      // Universal Native Android TTS Bridge for Car Head Units
+      // 1. Native Android TTS Bridge
       (function() {
         function speakNative(text, rate, pitch) {
           if (!text) return;
@@ -57,55 +57,93 @@
                 pitch: pitch || 1.0,
                 volume: 1.0,
                 category: 'ambient'
-              }).catch(function(err) { console.warn('Native TTS err:', err); });
+              }).catch(function() {});
             }
           } catch (e) {}
         }
 
         if (!window.speechSynthesis) {
           window.speechSynthesis = {
-            speaking: false,
-            pending: false,
-            paused: false,
+            speaking: false, pending: false, paused: false,
             getVoices: function() { return []; },
             cancel: function() {
-              try {
-                if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech) {
-                  window.Capacitor.Plugins.TextToSpeech.stop();
-                }
-              } catch (e) {}
+              try { window.Capacitor.Plugins.TextToSpeech.stop(); } catch (e) {}
             },
-            pause: function() {},
-            resume: function() {},
-            speak: function(utterance) {
-              var txt = utterance && utterance.text ? utterance.text : String(utterance || '');
-              speakNative(txt, utterance && utterance.rate, utterance && utterance.pitch);
-              if (utterance && typeof utterance.onend === 'function') {
-                setTimeout(utterance.onend, Math.max(1200, txt.length * 65));
-              }
+            pause: function() {}, resume: function() {},
+            speak: function(u) {
+              var txt = u && u.text ? u.text : String(u || '');
+              speakNative(txt, u && u.rate, u && u.pitch);
+              if (u && typeof u.onend === 'function') setTimeout(u.onend, Math.max(1200, txt.length * 65));
             }
           };
-          window.SpeechSynthesisUtterance = function(text) {
-            this.text = text || '';
-            this.rate = 1.0;
-            this.pitch = 1.0;
-            this.volume = 1.0;
-            this.lang = 'en-US';
-          };
+          window.SpeechSynthesisUtterance = function(t) { this.text = t || ''; this.rate = 1; this.pitch = 1; };
         } else {
           var origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
-          window.speechSynthesis.speak = function(utterance) {
-            var txt = utterance && utterance.text ? utterance.text : '';
+          window.speechSynthesis.speak = function(u) {
+            var txt = u && u.text ? u.text : '';
             if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
-              speakNative(txt, utterance && utterance.rate, utterance && utterance.pitch);
-              if (utterance && typeof utterance.onend === 'function') {
-                setTimeout(utterance.onend, Math.max(1200, txt.length * 65));
-              }
+              speakNative(txt, u && u.rate, u && u.pitch);
+              if (u && typeof u.onend === 'function') setTimeout(u.onend, Math.max(1200, txt.length * 65));
             } else {
-              origSpeak(utterance);
+              origSpeak(u);
             }
           };
         }
+      })();
+
+      // 2. Native Android GPS + Microphone Permission & Live Geolocation Bridge
+      document.addEventListener('deviceready', requestCarPermissions, false);
+      window.addEventListener('load', function() {
+        setTimeout(requestCarPermissions, 800);
+      });
+
+      var permsRequested = false;
+      function requestCarPermissions() {
+        if (permsRequested) return;
+        permsRequested = true;
+
+        // Request Native GPS Permission via Capacitor Geolocation
+        try {
+          if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation) {
+            window.Capacitor.Plugins.Geolocation.requestPermissions().catch(function() {});
+          }
+        } catch (e) {}
+
+        // Request Native Microphone Permission via getUserMedia
+        try {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ audio: true })
+              .then(function(stream) {
+                stream.getTracks().forEach(function(t) { t.stop(); });
+              })
+              .catch(function() {});
+          }
+        } catch (e) {}
+      }
+
+      // Override browser navigator.geolocation with Native Capacitor Geolocation for Car Head Units
+      (function() {
+        function attachNativeGeo() {
+          if (!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation)) return;
+          var NativeGeo = window.Capacitor.Plugins.Geolocation;
+
+          navigator.geolocation.getCurrentPosition = function(success, error, options) {
+            NativeGeo.getCurrentPosition(options || { enableHighAccuracy: true, timeout: 10000 })
+              .then(function(pos) { if (success) success(pos); })
+              .catch(function(err) { if (error) error(err); });
+          };
+
+          navigator.geolocation.watchPosition = function(success, error, options) {
+            var watchId = null;
+            NativeGeo.watchPosition(options || { enableHighAccuracy: true, maximumAge: 1000 }, function(pos, err) {
+              if (err) { if (error) error(err); return; }
+              if (pos && success) success(pos);
+            }).then(function(id) { watchId = id; });
+            return watchId || 1;
+          };
+        }
+        attachNativeGeo();
+        window.addEventListener('load', attachNativeGeo);
       })();
     </script>
   </head>
