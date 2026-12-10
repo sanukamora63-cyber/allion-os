@@ -11,7 +11,7 @@ import {
   Settings,
   Sliders,
   X,
-  Youtube,
+  PlaySquare,
 } from 'lucide-react';
 import { CarHardware, type InstalledApp } from '../../core/native/carHardware';
 import { useCarStore } from '../../core/store/useCarStore';
@@ -26,7 +26,7 @@ export const AppDrawerPanel: React.FC = () => {
   }, []);
 
   const triggerFn = async (
-    type: 'RADIO' | 'BLUETOOTH' | 'EQUALIZER' | 'SETTINGS' | 'MAPS' | 'YOUTUBE' | 'SPOTIFY',
+    type: 'RADIO' | 'BLUETOOTH' | 'EQUALIZER' | 'SETTINGS' | 'MAPS' | 'PlaySquare' | 'SPOTIFY',
     label: string
   ) => {
     const ok = await CarHardware.launchCarFunction(type);
@@ -96,11 +96,11 @@ export const AppDrawerPanel: React.FC = () => {
           </button>
 
           <button
-            onClick={() => triggerFn('YOUTUBE', 'YouTube')}
+            onClick={() => triggerFn('PlaySquare', 'PlaySquare')}
             className="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl bg-red-500/20 border border-red-400/40 text-red-200 active:scale-95 cursor-pointer"
           >
-            <Youtube size={18} className="mb-1" />
-            <span className="text-[11px] font-bold">YouTube</span>
+            <PlaySquare size={18} className="mb-1" />
+            <span className="text-[11px] font-bold">PlaySquare</span>
           </button>
 
           <button
@@ -211,3 +211,4 @@ export const NavHubPanel: React.FC = () => {
     </div>
   );
 };
+
