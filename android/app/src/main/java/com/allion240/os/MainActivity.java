@@ -1,4 +1,4 @@
-﻿package com.allion240.os;
+package com.allion240.os;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
