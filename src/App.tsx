@@ -6,8 +6,11 @@ import { useOtaUpdater } from './core/ota/useOtaUpdater';
 export function App() {
   const {
     otaState,
+    currentVersion,
     latestVersion,
+    errorDetail,
     dismissed,
+    checkForUpdate,
     installUpdateNow,
     dismissUpdate,
   } = useOtaUpdater();
@@ -44,13 +47,15 @@ export function App() {
                 {otaState === 'DOWNLOADING'
                   ? `Updating Allion OS to v${latestVersion}...`
                   : otaState === 'ERROR'
-                  ? 'Update Failed — Tap Retry'
+                  ? `Update Error (Current: v${currentVersion})`
                   : `Allion OS v${latestVersion} Update Available`}
               </p>
               <p className="text-xs text-slate-300">
                 {otaState === 'DOWNLOADING'
                   ? 'Downloading & applying new system build, please wait...'
-                  : 'New dashboard & smooth startup update ready.'}
+                  : otaState === 'ERROR'
+                  ? errorDetail || 'Unknown OTA error'
+                  : `Current v${currentVersion} → Tap Update Now to install.`}
               </p>
             </div>
           </div>
@@ -64,7 +69,7 @@ export function App() {
                 Later
               </button>
               <button
-                onClick={installUpdateNow}
+                onClick={latestVersion ? installUpdateNow : () => checkForUpdate(false)}
                 className="px-4 py-2 rounded-xl bg-cyan-500 text-xs font-bold text-slate-950 active:scale-95"
               >
                 {otaState === 'ERROR' ? 'Retry' : 'Update Now'}

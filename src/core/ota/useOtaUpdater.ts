@@ -20,6 +20,7 @@ export function useOtaUpdater() {
   const [otaState, setOtaState] = useState<OtaState>('IDLE');
   const [currentVersion, setCurrentVersion] = useState<string>('1.0.0');
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<boolean>(false);
 
   const checkForUpdate = useCallback(async (silent = false) => {
@@ -33,13 +34,15 @@ export function useOtaUpdater() {
 
     try {
       setOtaState('CHECKING');
+      setErrorDetail(null);
       const current = await CapacitorUpdater.current();
       const installedVer = current.bundle.version || '1.0.0';
       setCurrentVersion(installedVer);
 
       const res = await fetch(`${OTA_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) {
-        setOtaState('UP_TO_DATE');
+        setErrorDetail(`Manifest HTTP ${res.status}`);
+        setOtaState(silent ? 'IDLE' : 'ERROR');
         return;
       }
 
@@ -54,8 +57,9 @@ export function useOtaUpdater() {
       setLatestVersion(remoteVer);
       setDismissed(false);
       setOtaState('AVAILABLE');
-    } catch {
-      setOtaState(silent ? 'IDLE' : 'ERROR');
+    } catch (err: any) {
+      setErrorDetail(err?.message || String(err));
+      setOtaState('ERROR');
     }
   }, []);
 
@@ -63,12 +67,14 @@ export function useOtaUpdater() {
     if (!latestVersion || !Capacitor.isNativePlatform()) return;
     try {
       setOtaState('DOWNLOADING');
+      setErrorDetail(null);
       const downloaded = await CapacitorUpdater.download({
-        url: `${OTA_BUNDLE_URL}?v=${encodeURIComponent(latestVersion)}`,
+        url: `${OTA_BUNDLE_URL}?v=${encodeURIComponent(latestVersion)}&t=${Date.now()}`,
         version: latestVersion,
       });
       await CapacitorUpdater.set({ id: downloaded.id });
-    } catch {
+    } catch (err: any) {
+      setErrorDetail(err?.message || String(err));
       setOtaState('ERROR');
     }
   }, [latestVersion]);
@@ -83,7 +89,7 @@ export function useOtaUpdater() {
     CapacitorUpdater.notifyAppReady().catch(() => {});
     const timer = window.setTimeout(() => {
       checkForUpdate(true);
-    }, 3500);
+    }, 3000);
 
     return () => window.clearTimeout(timer);
   }, [checkForUpdate]);
@@ -92,6 +98,7 @@ export function useOtaUpdater() {
     otaState,
     currentVersion,
     latestVersion,
+    errorDetail,
     dismissed,
     checkForUpdate,
     installUpdateNow,
