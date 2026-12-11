@@ -1,7 +1,6 @@
-﻿import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BootScreen } from './modules/boot/BootScreen';
 import { Dashboard } from './modules/dashboard/Dashboard';
-import { AllionProSuite } from './modules/pro/AllionProSuite';
 
 export function App() {
   const [revealing, setRevealing] = useState(false);
@@ -20,7 +19,6 @@ export function App() {
   const handleRevealStart = useCallback(() => setRevealing(true), []);
   const handleComplete = useCallback(() => setBooted(true), []);
 
-  // Auto-Fit Scaler: Keeps exact 1280x720 desktop proportions edge-to-edge on smaller 1024x550 car screens
   const scale = Math.min(1, viewport.w / 1280, viewport.h / 720);
   const logicalW = viewport.w / scale;
   const logicalH = viewport.h / scale;
@@ -43,8 +41,6 @@ export function App() {
         >
           <Dashboard />
         </div>
-
-        {booted && <AllionProSuite />}
 
         {!booted && (
           <BootScreen onRevealStart={handleRevealStart} onComplete={handleComplete} />

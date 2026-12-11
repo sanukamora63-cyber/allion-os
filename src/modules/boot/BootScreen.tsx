@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ShieldAlert, SkipForward } from 'lucide-react';
 
 interface BootScreenProps {
@@ -9,8 +9,7 @@ interface BootScreenProps {
 type BootPhase = 'WELCOME' | 'JP_INTRO' | 'SEATBELT' | 'READY' | 'REVEAL';
 
 function setActiveUtterance(utter: SpeechSynthesisUtterance | null) {
-  (window as unknown as { __allionUtterance?: SpeechSynthesisUtterance | null }).__allionUtterance =
-    utter;
+  (window as unknown as { __allionUtterance?: SpeechSynthesisUtterance | null }).__allionUtterance = utter;
 }
 
 function playTone(type: 'welcome' | 'seatbelt' | 'os_reveal') {
@@ -75,7 +74,7 @@ async function speakReliable(
 ): Promise<void> {
   if (!isStillActive()) return;
   if (!('speechSynthesis' in window)) {
-    await new Promise((r) => setTimeout(r, 1800));
+    await new Promise((r) => setTimeout(r, 1700));
     return;
   }
 
@@ -121,6 +120,7 @@ async function speakReliable(
 export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplete }) => {
   const [phase, setPhase] = useState<BootPhase>('WELCOME');
   const [visible, setVisible] = useState(false);
+  const [hasHeroPhoto, setHasHeroPhoto] = useState(true);
   const runIdRef = useRef(0);
 
   useEffect(() => {
@@ -130,47 +130,47 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     const runAutoBoot = async () => {
-      await sleep(250);
+      await sleep(220);
       if (!isActive()) return;
       playTone('welcome');
 
       setPhase('JP_INTRO');
-      await sleep(300);
+      await sleep(280);
       if (!isActive()) return;
 
       await speakReliable(
         'トヨタ・アリオン240へようこそ。安全で快適なドライブをお楽しみください。',
         'ja-JP',
         0.95,
-        5500,
+        5200,
         isActive
       );
       if (!isActive()) return;
 
-      await sleep(250);
+      await sleep(220);
       if (!isActive()) return;
 
       setPhase('SEATBELT');
       playTone('seatbelt');
-      await sleep(250);
+      await sleep(220);
       if (!isActive()) return;
 
       await speakReliable(
         'Welcome Sankalpa. Please fasten your seatbelt before driving.',
         'en-US',
-        0.95,
-        4500,
+        0.96,
+        4200,
         isActive
       );
       if (!isActive()) return;
 
-      await sleep(200);
+      await sleep(180);
       if (!isActive()) return;
 
       setPhase('READY');
       playTone('os_reveal');
 
-      await sleep(550);
+      await sleep(500);
       if (!isActive()) return;
 
       setPhase('REVEAL');
@@ -201,45 +201,80 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
   return (
     <div
       style={{ top: 0, right: 0, bottom: 0, left: 0 }}
-      className={`fixed z-50 bg-[#05070b] text-white flex flex-col items-center justify-between py-10 px-8 select-none overflow-hidden transition-opacity duration-500 ${
+      className={`fixed z-50 bg-[#04060b] text-white flex flex-col items-center justify-between py-9 px-8 select-none overflow-hidden transition-opacity duration-500 ${
         phase === 'REVEAL' ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
+      {/* Ambient Radial Studio Spotlight (Zero GPU blur overhead) */}
+      <div
+        style={{
+          position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+          background:
+            phase === 'SEATBELT'
+              ? 'radial-gradient(ellipse 70% 50% at 50% 45%, rgba(220,38,38,0.18) 0%, #04060b 75%)'
+              : 'radial-gradient(ellipse 75% 55% at 50% 45%, rgba(14,165,233,0.18) 0%, #04060b 75%)',
+        }}
+        className="pointer-events-none"
+      />
+
       <button
         onClick={handleSkip}
-        className="absolute top-5 right-6 z-30 flex items-center px-4 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-300 active:scale-95"
+        className="absolute top-5 right-6 z-30 flex items-center px-4 py-1.5 rounded-full bg-slate-900/90 border border-white/15 text-xs text-slate-300 active:scale-95 cursor-pointer"
       >
         <span className="mr-1.5">Skip</span>
         <SkipForward size={13} />
       </button>
 
-      <div className="pt-2 text-center">
-        <span className="inline-block px-4 py-1 rounded-full border border-cyan-500/40 bg-cyan-500/10 text-xs tracking-[0.35em] text-cyan-300 uppercase font-semibold">
-          TOYOTA ALLION 240 • ULTIMATE OS
+      {/* Top Emblem */}
+      <div className="relative z-20 pt-1 text-center">
+        <span className="inline-block px-5 py-1 rounded-full border border-cyan-400/35 bg-cyan-500/10 text-[11px] tracking-[0.38em] text-cyan-300 uppercase font-semibold">
+          TOYOTA ALLION 240 • NZT240
         </span>
       </div>
 
+      {/* Center Luxury Hero + Owner Signature */}
       <div
-        className={`flex flex-col items-center text-center transition-opacity duration-700 ${
-          visible ? 'opacity-100' : 'opacity-0'
+        className={`relative z-20 flex flex-col items-center text-center transition-all duration-700 ${
+          visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
         }`}
       >
-        <div className="text-xs tracking-[0.45em] text-slate-400 uppercase mb-3">
+        {hasHeroPhoto && (
+          <img
+            src="./car/allion-front.png"
+            alt="Toyota Allion 240"
+            onError={() => setHasHeroPhoto(false)}
+            className="w-[340px] max-w-[55vw] h-auto mb-4 pointer-events-none"
+          />
+        )}
+
+        <div className="text-[11px] tracking-[0.48em] text-slate-400 uppercase mb-2">
           WELCOME OWNER
         </div>
-        <h1 className="text-3xl sm:text-5xl font-light tracking-[0.2em] text-white uppercase">
+        <h1 className="text-3xl sm:text-5xl font-extralight tracking-[0.24em] text-white uppercase">
           SANKALPA WITHANAARACHCHI
         </h1>
-        <div className="mt-6 w-72 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
+
+        {/* Illuminated Horizon Sweep Bar */}
+        <div
+          className="mt-5 h-[2px] transition-all duration-1000"
+          style={{
+            width: visible ? '360px' : '40px',
+            background:
+              phase === 'SEATBELT'
+                ? 'linear-gradient(90deg, transparent 0%, #ef4444 50%, transparent 100%)'
+                : 'linear-gradient(90deg, transparent 0%, #38bdf8 50%, transparent 100%)',
+          }}
+        />
       </div>
 
-      <div className="h-16 flex flex-col items-center justify-center text-center">
+      {/* Bottom Voice Status */}
+      <div className="relative z-20 h-16 flex flex-col items-center justify-center text-center">
         {(phase === 'WELCOME' || phase === 'JP_INTRO') && (
           <div>
-            <div className="text-base font-normal text-white">
+            <div className="text-sm font-light tracking-wide text-white/95">
               トヨタ・アリオン240へようこそ。安全で快適なドライブをお楽しみください。
             </div>
-            <div className="text-xs tracking-[0.22em] text-slate-400 uppercase mt-1">
+            <div className="text-[11px] tracking-[0.25em] text-slate-400 uppercase mt-1">
               Welcome to Toyota Allion 240
             </div>
           </div>
@@ -255,7 +290,7 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
         )}
 
         {(phase === 'READY' || phase === 'REVEAL') && (
-          <div className="text-xs tracking-[0.4em] text-cyan-300 font-bold uppercase">
+          <div className="text-xs tracking-[0.42em] text-cyan-300 font-bold uppercase">
             ALLION OS • SYSTEM READY
           </div>
         )}

@@ -1,21 +1,36 @@
 package com.allion240.os;
 
 import android.Manifest;
+import android.app.ActivityManager;
+import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.media.AudioManager;
 import android.media.audiofx.AudioEffect;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.StatFs;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.util.Base64;
 import android.view.KeyEvent;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -23,51 +38,59 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-@SuppressWarnings("deprecation")
+@SuppressWarnings({"deprecation", "MissingPermission"})
 @CapacitorPlugin(name = "CarHardware")
 public class CarHardwarePlugin extends Plugin {
     private LocationManager locationManager;
     private boolean gpsRunning = false;
     private Location lastValidLocation = null;
+    private int satellitesUsed = 0;
+    private int satellitesInView = 0;
+    private GnssStatus.Callback gnssCallback = null;
+
+    private SpeechRecognizer speechRecognizer = null;
+    private boolean continuousVoice = false;
+    private boolean isListening = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final LocationListener gpsListener = new LocationListener() {
         @Override
         public void onLocationChanged(Location location) {
             emitLocation(location);
         }
-        @Override
-        public void onProviderEnabled(String provider) {}
-        @Override
-        public void onProviderDisabled(String provider) {}
-        public void onStatusChanged(String provider, int status, Bundle extras) {}
+        @Override public void onProviderEnabled(String provider) {}
+        @Override public void onProviderDisabled(String provider) {}
+        @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
     };
 
     private void emitLocation(Location loc) {
         if (loc == null) return;
         double speedMs = 0.0;
         if (loc.hasSpeed()) {
-            speedMs = Math.max(0.0, loc.getSpeed());
+            speedMs = Math.max(0.0, (double) loc.getSpeed());
         } else if (lastValidLocation != null) {
             long dtMs = loc.getTime() - lastValidLocation.getTime();
-            if (dtMs > 300 && dtMs < 5000) {
+            if (dtMs > 250 && dtMs < 5000) {
                 float dist = loc.distanceTo(lastValidLocation);
-                if (dist > 1.2f && dist < 250f) {
+                if (dist > 0.8f && dist < 250f) {
                     speedMs = dist / (dtMs / 1000.0);
                 }
             }
         }
-        if (speedMs < 0.45) speedMs = 0.0; // Eliminate stationary drift under 1.6 km/h
+        if (speedMs < 0.35) speedMs = 0.0; // Eliminate stationary GPS jitter (< 1.2 km/h)
 
         double speedKmh = speedMs * 3.6;
         double distDeltaKm = 0.0;
-        if (lastValidLocation != null && loc.getAccuracy() < 60f) {
+        if (lastValidLocation != null && loc.getAccuracy() < 65f) {
             float d = loc.distanceTo(lastValidLocation);
-            if (d > 1.5f && d < 300f) {
+            if (d > 1.2f && d < 300f) {
                 distDeltaKm = d / 1000.0;
             }
         }
@@ -83,9 +106,29 @@ public class CarHardwarePlugin extends Plugin {
         ret.put("altitude", loc.hasAltitude() ? loc.getAltitude() : 0.0);
         ret.put("accuracy", loc.getAccuracy());
         ret.put("distDeltaKm", distDeltaKm);
+        ret.put("satellitesUsed", satellitesUsed);
+        ret.put("satellitesInView", satellitesInView);
         ret.put("provider", loc.getProvider() != null ? loc.getProvider() : "gps");
         ret.put("timestamp", loc.getTime());
         notifyListeners("gpsUpdate", ret);
+    }
+
+    @PluginMethod
+    public void requestAllPermissions(PluginCall call) {
+        try {
+            if (getActivity() != null) {
+                ActivityCompat.requestPermissions(
+                    getActivity(),
+                    new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.RECORD_AUDIO
+                    },
+                    9240
+                );
+            }
+        } catch (Exception ignored) {}
+        call.resolve();
     }
 
     @PluginMethod
@@ -100,7 +143,7 @@ public class CarHardwarePlugin extends Plugin {
             return;
         }
 
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler.post(() -> {
             try {
                 if (locationManager == null) {
                     locationManager = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
@@ -111,15 +154,30 @@ public class CarHardwarePlugin extends Plugin {
                     }
                     if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                         locationManager.requestLocationUpdates(
-                            LocationManager.GPS_PROVIDER, 200L, 0f, gpsListener, Looper.getMainLooper()
+                            LocationManager.GPS_PROVIDER, 100L, 0f, gpsListener, Looper.getMainLooper()
                         );
                         Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
                         if (last != null) emitLocation(last);
                     }
                     if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                         locationManager.requestLocationUpdates(
-                            LocationManager.NETWORK_PROVIDER, 2000L, 5f, gpsListener, Looper.getMainLooper()
+                            LocationManager.NETWORK_PROVIDER, 2500L, 5f, gpsListener, Looper.getMainLooper()
                         );
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && gnssCallback == null) {
+                        gnssCallback = new GnssStatus.Callback() {
+                            @Override
+                            public void onSatelliteStatusChanged(GnssStatus status) {
+                                int total = status.getSatelliteCount();
+                                int used = 0;
+                                for (int i = 0; i < total; i++) {
+                                    if (status.usedInFix(i)) used++;
+                                }
+                                satellitesInView = total;
+                                satellitesUsed = used;
+                            }
+                        };
+                        locationManager.registerGnssStatusCallback(gnssCallback);
                     }
                     gpsRunning = true;
                 }
@@ -135,45 +193,258 @@ public class CarHardwarePlugin extends Plugin {
         });
     }
 
-    @PluginMethod
-    public void getInstalledApps(PluginCall call) {
-        try {
-            PackageManager pm = getContext().getPackageManager();
-            Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
-            mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> apps = pm.queryIntentActivities(mainIntent, 0);
+    // ==================== NATIVE ANDROID VOICE RECOGNIZER ("HEY ALLION") ====================
+    private void emitVoiceState(String state, String error) {
+        JSObject ev = new JSObject();
+        ev.put("state", state);
+        if (error != null) ev.put("error", error);
+        notifyListeners("voiceState", ev);
+    }
 
-            Collections.sort(apps, new Comparator<ResolveInfo>() {
+    private void emitVoiceResult(String text, boolean isFinal) {
+        JSObject ev = new JSObject();
+        ev.put("text", text);
+        ev.put("isFinal", isFinal);
+        notifyListeners("voiceResult", ev);
+    }
+
+    private void startRecognizerInternal() {
+        Context ctx = getContext();
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
+            emitVoiceState("UNAVAILABLE", "Android Speech Recognition service not installed on head unit");
+            continuousVoice = false;
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            emitVoiceState("NO_PERMISSION", "Microphone permission required");
+            if (getActivity() != null) {
+                ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.RECORD_AUDIO}, 9241);
+            }
+            continuousVoice = false;
+            return;
+        }
+
+        try {
+            if (speechRecognizer != null) {
+                try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+                speechRecognizer = null;
+            }
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
                 @Override
-                public int compare(ResolveInfo a, ResolveInfo b) {
-                    String la = a.loadLabel(pm).toString();
-                    String lb = b.loadLabel(pm).toString();
-                    return la.compareToIgnoreCase(lb);
+                public void onReadyForSpeech(Bundle params) {
+                    isListening = true;
+                    emitVoiceState(continuousVoice ? "STANDBY" : "LISTENING", null);
                 }
+                @Override public void onBeginningOfSpeech() {
+                    emitVoiceState("LISTENING", null);
+                }
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {
+                    isListening = false;
+                }
+                @Override
+                public void onError(int error) {
+                    isListening = false;
+                    if (continuousVoice) {
+                        mainHandler.postDelayed(() -> {
+                            if (continuousVoice) startRecognizerInternal();
+                        }, 900);
+                    } else {
+                        emitVoiceState("IDLE", "code_" + error);
+                    }
+                }
+                @Override
+                public void onResults(Bundle results) {
+                    isListening = false;
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        emitVoiceResult(matches.get(0), true);
+                    }
+                    if (continuousVoice) {
+                        mainHandler.postDelayed(() -> {
+                            if (continuousVoice) startRecognizerInternal();
+                        }, 700);
+                    } else {
+                        emitVoiceState("IDLE", null);
+                    }
+                }
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        emitVoiceResult(matches.get(0), false);
+                    }
+                }
+                @Override public void onEvent(int eventType, Bundle params) {}
             });
 
-            JSArray arr = new JSArray();
-            String selfPkg = getContext().getPackageName();
-            for (ResolveInfo ri : apps) {
-                String pkg = ri.activityInfo.packageName;
-                if (pkg.equals(selfPkg)) continue;
-                String label = ri.loadLabel(pm).toString();
-                JSObject item = new JSObject();
-                item.put("name", label);
-                item.put("packageName", pkg);
-                arr.put(item);
-            }
-            JSObject ret = new JSObject();
-            ret.put("apps", arr);
-            call.resolve(ret);
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US");
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            speechRecognizer.startListening(intent);
         } catch (Exception e) {
-            JSObject ret = new JSObject();
-            ret.put("apps", new JSArray());
-            call.resolve(ret);
+            isListening = false;
+            emitVoiceState("IDLE", e.getMessage());
         }
     }
 
+    @PluginMethod
+    public void startVoiceListening(PluginCall call) {
+        boolean cont = call.getBoolean("continuous", false);
+        continuousVoice = cont;
+        mainHandler.post(this::startRecognizerInternal);
+        JSObject ret = new JSObject();
+        ret.put("available", SpeechRecognizer.isRecognitionAvailable(getContext()));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopVoiceListening(PluginCall call) {
+        continuousVoice = false;
+        mainHandler.post(() -> {
+            isListening = false;
+            if (speechRecognizer != null) {
+                try {
+                    speechRecognizer.cancel();
+                    speechRecognizer.destroy();
+                } catch (Exception ignored) {}
+                speechRecognizer = null;
+            }
+            emitVoiceState("IDLE", null);
+        });
+        call.resolve();
+    }
+
+    // ==================== SYSTEM HARDWARE DETECTION ====================
+    @PluginMethod
+    public void getSystemStats(PluginCall call) {
+        Context ctx = getContext();
+        JSObject ret = new JSObject();
+        try {
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            if (am != null) {
+                am.getMemoryInfo(mi);
+                ret.put("totalRamMb", Math.round(mi.totalMem / (1024.0 * 1024.0)));
+                ret.put("availRamMb", Math.round(mi.availMem / (1024.0 * 1024.0)));
+                ret.put("lowMemory", mi.lowMemory);
+            }
+            StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
+            long totalBytes = sf.getTotalBytes();
+            long availBytes = sf.getAvailableBytes();
+            ret.put("totalStorageGb", Math.round((totalBytes / (1024.0 * 1024.0 * 1024.0)) * 10.0) / 10.0);
+            ret.put("availStorageGb", Math.round((availBytes / (1024.0 * 1024.0 * 1024.0)) * 10.0) / 10.0);
+
+            ret.put("cpuCores", Runtime.getRuntime().availableProcessors());
+            ret.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+            ret.put("androidVersion", Build.VERSION.RELEASE);
+            ret.put("satellitesUsed", satellitesUsed);
+            ret.put("satellitesInView", satellitesInView);
+
+            AudioManager audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (audio != null) {
+                int maxVol = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                int curVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                ret.put("volumePct", Math.round((curVol * 100.0) / maxVol));
+            } else {
+                ret.put("volumePct", 60);
+            }
+
+            boolean wifiOn = false;
+            try {
+                WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) wifiOn = wm.isWifiEnabled();
+            } catch (Exception ignored) {}
+            ret.put("wifiEnabled", wifiOn);
+
+            boolean btOn = false;
+            try {
+                BluetoothAdapter ba = BluetoothAdapter.getDefaultAdapter();
+                if (ba != null) btOn = ba.isEnabled();
+            } catch (Exception ignored) {}
+            ret.put("btEnabled", btOn);
+
+            ret.put("speechAvailable", SpeechRecognizer.isRecognitionAvailable(ctx));
+        } catch (Exception ignored) {}
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setMediaVolume(PluginCall call) {
+        int pct = call.getInt("percent", 50);
+        try {
+            AudioManager audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (audio != null) {
+                int maxVol = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                int target = Math.max(0, Math.min(maxVol, Math.round((pct / 100f) * maxVol)));
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+            }
+        } catch (Exception ignored) {}
+        call.resolve();
+    }
+
+    // ==================== ALL INSTALLED APPS WITH REAL BASE64 ICONS ====================
+    private String drawableToBase64(Drawable drawable) {
+        if (drawable == null) return "";
+        try {
+            Bitmap bmp = Bitmap.createBitmap(44, 44, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+            drawable.draw(canvas);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 80, baos);
+            bmp.recycle();
+            return "data:image/png;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @PluginMethod
+    public void getInstalledApps(PluginCall call) {
+        new Thread(() -> {
+            try {
+                PackageManager pm = getContext().getPackageManager();
+                Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+                mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> apps = pm.queryIntentActivities(mainIntent, 0);
+
+                Collections.sort(apps, new Comparator<ResolveInfo>() {
+                    @Override
+                    public int compare(ResolveInfo a, ResolveInfo b) {
+                        return a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString());
+                    }
+                });
+
+                JSArray arr = new JSArray();
+                String selfPkg = getContext().getPackageName();
+                for (ResolveInfo ri : apps) {
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg.equals(selfPkg)) continue;
+                    JSObject item = new JSObject();
+                    item.put("name", ri.loadLabel(pm).toString());
+                    item.put("packageName", pkg);
+                    item.put("icon", drawableToBase64(ri.loadIcon(pm)));
+                    arr.put(item);
+                }
+                JSObject ret = new JSObject();
+                ret.put("apps", arr);
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("apps", new JSArray());
+                call.resolve(ret);
+            }
+        }).start();
+    }
+
     private boolean tryLaunchPackage(PackageManager pm, String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
         try {
             Intent intent = pm.getLaunchIntentForPackage(pkg);
             if (intent != null) {
@@ -225,82 +496,90 @@ public class CarHardwarePlugin extends Plugin {
     @PluginMethod
     public void launchCarFunction(PluginCall call) {
         String type = call.getString("type", "").toUpperCase(Locale.US);
+        String customPkg = call.getString("customPackage", "");
         PackageManager pm = getContext().getPackageManager();
         boolean launched = false;
 
-        if ("RADIO".equals(type)) {
-            launched = tryLaunchByKeywords(pm,
-                new String[]{
-                    "com.syu.radio", "com.tw.radio", "com.microntek.radio", "com.qf.radio",
-                    "com.xyauto.radio", "com.ts.radio", "com.autochips.fmradio", "com.android.fmradio",
-                    "com.jancar.radio", "com.fyt.radio", "com.car.radio", "com.atc.radio", "com.ts.MainUI"
-                },
-                new String[]{"radio", "fmradio", "tuner"}
-            );
-        } else if ("BLUETOOTH".equals(type)) {
-            launched = tryLaunchByKeywords(pm,
-                new String[]{
-                    "com.syu.bt", "com.tw.bt", "com.microntek.bluetooth", "com.qf.bt",
-                    "com.xyauto.bt", "com.ts.bt", "com.goodocom.gocsdk", "com.iv.bt",
-                    "com.fyt.bt", "com.car.bt", "com.atc.bt", "com.android.dialer"
-                },
-                new String[]{"bluetooth", "btphone", "btmusic", "carbt", "gocsdk", "phone"}
-            );
-            if (!launched) {
+        if (customPkg != null && !customPkg.isEmpty()) {
+            launched = tryLaunchPackage(pm, customPkg);
+        }
+
+        if (!launched) {
+            if ("RADIO".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{
+                        "com.syu.radio", "com.tw.radio", "com.microntek.radio", "com.qf.radio",
+                        "com.xyauto.radio", "com.ts.radio", "com.autochips.fmradio", "com.android.fmradio",
+                        "com.jancar.radio", "com.fyt.radio", "com.car.radio", "com.atc.radio",
+                        "com.ts.MainUI", "com.hct.radio", "com.goodocom.radio"
+                    },
+                    new String[]{"radio", "fmradio", "tuner", "fm "}
+                );
+            } else if ("BLUETOOTH".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{
+                        "com.syu.bt", "com.tw.bt", "com.microntek.bluetooth", "com.qf.bt",
+                        "com.xyauto.bt", "com.ts.bt", "com.goodocom.gocsdk", "com.iv.bt",
+                        "com.fyt.bt", "com.car.bt", "com.atc.bt", "com.hct.bt", "com.android.dialer"
+                    },
+                    new String[]{"bluetooth", "btphone", "btmusic", "carbt", "gocsdk", "bt call", "phone"}
+                );
+                if (!launched) {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(i);
+                        launched = true;
+                    } catch (Exception ignored) {}
+                }
+            } else if ("EQUALIZER".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{
+                        "com.syu.eq", "com.tw.eq", "com.microntek.eq", "com.qf.dsp",
+                        "com.xyauto.eq", "com.ts.eq", "com.fyt.eq", "com.car.eq",
+                        "com.hct.eq", "com.android.musicfx", "com.maxmpz.equalizer"
+                    },
+                    new String[]{"equalizer", "dsp", ".eq", "soundset", "amp", "audiofx"}
+                );
+                if (!launched) {
+                    try {
+                        Intent i = new Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(i);
+                        launched = true;
+                    } catch (Exception ignored) {}
+                }
+                if (!launched) {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_SOUND_SETTINGS);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(i);
+                        launched = true;
+                    } catch (Exception ignored) {}
+                }
+            } else if ("SETTINGS".equals(type)) {
                 try {
-                    Intent i = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+                    Intent i = new Intent(Settings.ACTION_SETTINGS);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     getContext().startActivity(i);
                     launched = true;
                 } catch (Exception ignored) {}
+            } else if ("MAPS".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.google.android.apps.maps", "com.waze", "com.here.app.maps"},
+                    new String[]{"maps", "waze", "navi"}
+                );
+            } else if ("YOUTUBE".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.google.android.youtube", "com.vanced.android.youtube", "app.revanced.android.youtube"},
+                    new String[]{"youtube"}
+                );
+            } else if ("SPOTIFY".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.spotify.music", "com.google.android.apps.youtube.music", "com.syu.music", "com.tw.music"},
+                    new String[]{"spotify", "music", "player"}
+                );
             }
-        } else if ("EQUALIZER".equals(type)) {
-            launched = tryLaunchByKeywords(pm,
-                new String[]{
-                    "com.syu.eq", "com.tw.eq", "com.microntek.eq", "com.qf.dsp",
-                    "com.xyauto.eq", "com.ts.eq", "com.fyt.eq", "com.car.eq",
-                    "com.android.musicfx", "com.maxmpz.equalizer"
-                },
-                new String[]{"equalizer", "dsp", ".eq", "soundset", "amp", "audiofx"}
-            );
-            if (!launched) {
-                try {
-                    Intent i = new Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    getContext().startActivity(i);
-                    launched = true;
-                } catch (Exception ignored) {}
-            }
-            if (!launched) {
-                try {
-                    Intent i = new Intent(Settings.ACTION_SOUND_SETTINGS);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    getContext().startActivity(i);
-                    launched = true;
-                } catch (Exception ignored) {}
-            }
-        } else if ("SETTINGS".equals(type)) {
-            try {
-                Intent i = new Intent(Settings.ACTION_SETTINGS);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(i);
-                launched = true;
-            } catch (Exception ignored) {}
-        } else if ("MAPS".equals(type)) {
-            launched = tryLaunchByKeywords(pm,
-                new String[]{"com.google.android.apps.maps", "com.waze", "com.here.app.maps"},
-                new String[]{"maps", "waze", "navi"}
-            );
-        } else if ("YOUTUBE".equals(type)) {
-            launched = tryLaunchByKeywords(pm,
-                new String[]{"com.google.android.youtube", "com.vanced.android.youtube", "app.revanced.android.youtube"},
-                new String[]{"youtube"}
-            );
-        } else if ("SPOTIFY".equals(type)) {
-            launched = tryLaunchByKeywords(pm,
-                new String[]{"com.spotify.music", "com.google.android.apps.youtube.music"},
-                new String[]{"spotify", "music"}
-            );
         }
 
         JSObject ret = new JSObject();
@@ -314,7 +593,6 @@ public class CarHardwarePlugin extends Plugin {
         int keyCode = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
         if ("next".equals(action)) keyCode = KeyEvent.KEYCODE_MEDIA_NEXT;
         else if ("prev".equals(action)) keyCode = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
-
         try {
             AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
             if (am != null) {
