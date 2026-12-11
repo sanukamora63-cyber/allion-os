@@ -6,7 +6,7 @@ interface BootScreenProps {
   onComplete: () => void;
 }
 
-type BootPhase = 'WELCOME' | 'JP_INTRO' | 'SEATBELT' | 'READY' | 'REVEAL';
+type BootPhase = 'IGNITION' | 'JP_INTRO' | 'SEATBELT' | 'READY' | 'REVEAL';
 
 function setActiveUtterance(utter: SpeechSynthesisUtterance | null) {
   (window as unknown as { __allionUtterance?: SpeechSynthesisUtterance | null }).__allionUtterance = utter;
@@ -26,11 +26,11 @@ function playTone(type: 'welcome' | 'seatbelt' | 'os_reveal') {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, now + i * 0.09);
         gain.gain.setValueAtTime(0.001, now + i * 0.09);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.09 + 0.07);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.09 + 1.25);
+        gain.gain.exponentialRampToValueAtTime(0.085, now + i * 0.09 + 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.09 + 1.3);
         osc.connect(gain).connect(ctx.destination);
         osc.start(now + i * 0.09);
-        osc.stop(now + i * 0.09 + 1.3);
+        osc.stop(now + i * 0.09 + 1.35);
       });
     } else if (type === 'seatbelt') {
       [784, 784].forEach((freq, i) => {
@@ -118,25 +118,25 @@ async function speakReliable(
 }
 
 export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplete }) => {
-  const [phase, setPhase] = useState<BootPhase>('WELCOME');
-  const [visible, setVisible] = useState(false);
-  const [hasHeroPhoto, setHasHeroPhoto] = useState(true);
+  const [phase, setPhase] = useState<BootPhase>('IGNITION');
+  const [textVisible, setTextVisible] = useState(false);
+  const [imgAvailable, setImgAvailable] = useState(true);
   const runIdRef = useRef(0);
 
   useEffect(() => {
-    const raf = requestAnimationFrame(() => setVisible(true));
     const myRunId = ++runIdRef.current;
     const isActive = () => runIdRef.current === myRunId;
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    const runAutoBoot = async () => {
-      await sleep(220);
+    const runCinemaBoot = async () => {
+      await sleep(300);
       if (!isActive()) return;
       playTone('welcome');
 
-      setPhase('JP_INTRO');
-      await sleep(280);
+      await sleep(550);
       if (!isActive()) return;
+      setTextVisible(true);
+      setPhase('JP_INTRO');
 
       await speakReliable(
         'トヨタ・アリオン240へようこそ。安全で快適なドライブをお楽しみください。',
@@ -164,26 +164,25 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
       );
       if (!isActive()) return;
 
-      await sleep(180);
+      await sleep(220);
       if (!isActive()) return;
 
       setPhase('READY');
       playTone('os_reveal');
 
-      await sleep(500);
+      await sleep(550);
       if (!isActive()) return;
 
       setPhase('REVEAL');
       onRevealStart();
 
-      await sleep(450);
+      await sleep(600);
       if (isActive()) onComplete();
     };
 
-    runAutoBoot();
+    runCinemaBoot();
 
     return () => {
-      cancelAnimationFrame(raf);
       runIdRef.current++;
       window.speechSynthesis?.cancel();
       setActiveUtterance(null);
@@ -201,64 +200,108 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
   return (
     <div
       style={{ top: 0, right: 0, bottom: 0, left: 0 }}
-      className={`fixed z-50 bg-[#04060b] text-white flex flex-col items-center justify-between py-9 px-8 select-none overflow-hidden transition-opacity duration-500 ${
-        phase === 'REVEAL' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      className={`fixed z-50 bg-black text-white overflow-hidden select-none transition-all duration-700 ${
+        phase === 'REVEAL' ? 'opacity-0 scale-105 pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
-      {/* Ambient Radial Studio Spotlight (Zero GPU blur overhead) */}
+      {/* FULL-SCREEN CINEMATIC KEN-BURNS VIDEO LAYER */}
+      {imgAvailable && (
+        <div
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+          className="allion-cinema-motion pointer-events-none"
+        >
+          <img
+            src="./car/allion-front.png"
+            alt="Toyota Allion 240"
+            decoding="sync"
+            loading="eager"
+            onError={() => setImgAvailable(false)}
+            className="w-full h-full object-cover block"
+          />
+
+          {/* Synchronized Xenon Headlight Ignition Flares */}
+          <div
+            className="allion-headlight-flash pointer-events-none"
+            style={{
+              position: 'absolute',
+              left: '20.5%',
+              top: '53%',
+              width: '210px',
+              height: '210px',
+              borderRadius: '9999px',
+              background:
+                'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(186,230,253,0.55) 28%, rgba(56,189,248,0) 70%)',
+            }}
+          />
+          <div
+            className="allion-headlight-flash pointer-events-none"
+            style={{
+              position: 'absolute',
+              left: '48.2%',
+              top: '53.5%',
+              width: '240px',
+              height: '240px',
+              borderRadius: '9999px',
+              background:
+                'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(186,230,253,0.55) 28%, rgba(56,189,248,0) 70%)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Cinema Metallic Light Sweep Across Frame */}
+      <div
+        className="allion-light-sweep pointer-events-none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: '32%',
+          background:
+            'linear-gradient(90deg, transparent 0%, rgba(186,230,253,0.16) 50%, transparent 100%)',
+        }}
+      />
+
+      {/* Top & Bottom Cinema Letterbox Vignette for Razor-Sharp Text */}
       <div
         style={{
-          position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
           background:
-            phase === 'SEATBELT'
-              ? 'radial-gradient(ellipse 70% 50% at 50% 45%, rgba(220,38,38,0.18) 0%, #04060b 75%)'
-              : 'radial-gradient(ellipse 75% 55% at 50% 45%, rgba(14,165,233,0.18) 0%, #04060b 75%)',
+            'linear-gradient(180deg, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.12) 26%, rgba(0,0,0,0.08) 68%, rgba(0,0,0,0.92) 100%)',
         }}
         className="pointer-events-none"
       />
 
+      {/* Skip Button */}
       <button
         onClick={handleSkip}
-        className="absolute top-5 right-6 z-30 flex items-center px-4 py-1.5 rounded-full bg-slate-900/90 border border-white/15 text-xs text-slate-300 active:scale-95 cursor-pointer"
+        className="absolute top-5 right-6 z-30 flex items-center px-4 py-1.5 rounded-full bg-black/70 border border-white/20 text-xs text-slate-200 active:scale-95 cursor-pointer"
       >
         <span className="mr-1.5">Skip</span>
         <SkipForward size={13} />
       </button>
 
-      {/* Top Emblem */}
-      <div className="relative z-20 pt-1 text-center">
-        <span className="inline-block px-5 py-1 rounded-full border border-cyan-400/35 bg-cyan-500/10 text-[11px] tracking-[0.38em] text-cyan-300 uppercase font-semibold">
-          TOYOTA ALLION 240 • NZT240
-        </span>
-      </div>
-
-      {/* Center Luxury Hero + Owner Signature */}
+      {/* Top Luxury Title & Owner Name */}
       <div
-        className={`relative z-20 flex flex-col items-center text-center transition-all duration-700 ${
-          visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+        className={`relative z-20 pt-6 px-8 text-center transition-all duration-1000 ${
+          textVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'
         }`}
       >
-        {hasHeroPhoto && (
-          <img
-            src="./car/allion-front.png"
-            alt="Toyota Allion 240"
-            onError={() => setHasHeroPhoto(false)}
-            className="w-[340px] max-w-[55vw] h-auto mb-4 pointer-events-none"
-          />
-        )}
-
-        <div className="text-[11px] tracking-[0.48em] text-slate-400 uppercase mb-2">
-          WELCOME OWNER
+        <div className="inline-block px-4 py-1 rounded-full border border-cyan-400/40 bg-black/55 text-[11px] tracking-[0.42em] text-cyan-300 uppercase font-semibold">
+          TOYOTA ALLION 240 • NZT240
         </div>
-        <h1 className="text-3xl sm:text-5xl font-extralight tracking-[0.24em] text-white uppercase">
+        <h1 className="mt-2.5 text-3xl sm:text-5xl font-extralight tracking-[0.26em] text-white uppercase">
           SANKALPA WITHANAARACHCHI
         </h1>
-
-        {/* Illuminated Horizon Sweep Bar */}
         <div
-          className="mt-5 h-[2px] transition-all duration-1000"
+          className="mx-auto mt-3 h-[2px] transition-all duration-1000"
           style={{
-            width: visible ? '360px' : '40px',
+            width: textVisible ? '380px' : '40px',
             background:
               phase === 'SEATBELT'
                 ? 'linear-gradient(90deg, transparent 0%, #ef4444 50%, transparent 100%)'
@@ -267,30 +310,30 @@ export const BootScreen: React.FC<BootScreenProps> = ({ onRevealStart, onComplet
         />
       </div>
 
-      {/* Bottom Voice Status */}
-      <div className="relative z-20 h-16 flex flex-col items-center justify-center text-center">
-        {(phase === 'WELCOME' || phase === 'JP_INTRO') && (
-          <div>
-            <div className="text-sm font-light tracking-wide text-white/95">
+      {/* Bottom Cinematic Welcome Subtitle */}
+      <div className="absolute bottom-7 left-0 right-0 z-20 px-8 flex flex-col items-center justify-center text-center">
+        {(phase === 'IGNITION' || phase === 'JP_INTRO') && (
+          <div className={`transition-opacity duration-700 ${textVisible ? 'opacity-100' : 'opacity-0'}`}>
+            <div className="text-base font-light tracking-wider text-white">
               トヨタ・アリオン240へようこそ。安全で快適なドライブをお楽しみください。
             </div>
-            <div className="text-[11px] tracking-[0.25em] text-slate-400 uppercase mt-1">
-              Welcome to Toyota Allion 240
+            <div className="text-xs tracking-[0.3em] text-cyan-300/90 uppercase mt-1">
+              Welcome Owner • Allion OS Initializing
             </div>
           </div>
         )}
 
         {phase === 'SEATBELT' && (
-          <div className="flex items-center px-5 py-2.5 rounded-full bg-red-500/20 border border-red-400/60 text-red-200">
-            <ShieldAlert size={18} className="text-red-400 mr-2.5" />
-            <span className="text-xs font-bold tracking-[0.2em] uppercase">
+          <div className="flex items-center px-6 py-2.5 rounded-full bg-red-600/35 border border-red-400/75 text-red-100 shadow-2xl">
+            <ShieldAlert size={18} className="text-red-300 mr-2.5" />
+            <span className="text-xs font-bold tracking-[0.22em] uppercase">
               Welcome Sankalpa • Please Fasten Your Seatbelt
             </span>
           </div>
         )}
 
         {(phase === 'READY' || phase === 'REVEAL') && (
-          <div className="text-xs tracking-[0.42em] text-cyan-300 font-bold uppercase">
+          <div className="px-6 py-2 rounded-full bg-cyan-500/20 border border-cyan-400/60 text-xs tracking-[0.42em] text-cyan-200 font-bold uppercase">
             ALLION OS • SYSTEM READY
           </div>
         )}
