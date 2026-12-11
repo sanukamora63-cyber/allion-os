@@ -1,16 +1,16 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Bluetooth,
+  Car,
   CloudRain,
   Compass,
+  Eye,
   Gauge,
-  Home,
   LayoutGrid,
   Lightbulb,
   Mic,
   MicOff,
   Moon,
-  Music,
   Navigation,
   Pause,
   Play,
@@ -20,10 +20,8 @@ import {
   SkipBack,
   SkipForward,
   Sliders,
-  Sun,
   Volume2,
   Wifi,
-  Zap,
 } from 'lucide-react';
 import { CarStage } from '../../engine/CarStage';
 import {
@@ -71,10 +69,7 @@ export const Dashboard: React.FC = () => {
     targetSpeed,
     rpm,
     gear,
-    throttle,
-    turboBoost,
     speedLimit,
-    isNight,
     isRaining,
     headlightsOn,
     antiGlareDimmer,
@@ -87,7 +82,6 @@ export const Dashboard: React.FC = () => {
     engineSoundEnabled,
     engineSoundProfile,
     setSpeed,
-    toggleNight,
     toggleRain,
     toggleHeadlights,
     toggleEngineSound,
@@ -107,14 +101,11 @@ export const Dashboard: React.FC = () => {
 
   const [now, setNow] = useState(new Date());
   const [isPlaying, setIsPlaying] = useState(true);
-  const [volumePct, setVolumePct] = useState(70);
-  const [gestureToast, setGestureToast] = useState<string | null>(null);
+  const [roadView, setRoadView] = useState(false);
+  const [flashPulse, setFlashPulse] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [vaultAlerts, setVaultAlerts] = useState(0);
   const [gpsStatus, setGpsStatus] = useState({ sats: 0, heading: 0, alt: 0, fix: false });
-
-  useEffect(() => {
-    CarHardware.getSystemStats().then((s) => setVolumePct(s.volumePct));
-  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -133,467 +124,608 @@ export const Dashboard: React.FC = () => {
     return () => clearInterval(timer);
   }, [activeModule]);
 
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 1800);
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
       toggleEngineSound();
       CarHardware.mediaControl('play_pause');
       setIsPlaying((p) => !p);
-      setGestureToast(engineSoundEnabled ? '2-Finger Tap: Audio Muted' : '2-Finger Tap: Audio Active');
-      setTimeout(() => setGestureToast(null), 1600);
+      showToast(engineSoundEnabled ? 'Audio Muted' : 'Audio Active');
     }
   };
 
+  const cycleDriveMode = () => {
+    const order: DriveMode[] = ['NORMAL', 'SPORT', 'ECO'];
+    const next = order[(order.indexOf(driveMode) + 1) % order.length];
+    executeCommand(`${next} mode`);
+  };
+
+  const handleFlashLights = () => {
+    toggleHeadlights();
+    setFlashPulse(true);
+    setTimeout(() => setFlashPulse(false), 750);
+  };
+
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  const dayDateStr = `${now.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()} • ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()}`;
   const isOverLimit = speed > speedLimit;
   const gearLabel = gear === 0 ? 'P' : `D${gear}`;
   const currentSoundName = SOUND_PROFILES.find((p) => p.id === engineSoundProfile)?.name ?? 'BMW i8';
   const [speedInt, speedDec] = speed.toFixed(1).split('.');
+  const rpmPct = Math.min(100, Math.max(2, (rpm / 7000) * 100));
 
-  // Circular SVG Gauge Arc math (270 degree sweep)
-  const gaugeRadius = 92;
-  const gaugeCircumference = 2 * Math.PI * gaugeRadius;
-  const arcMax = gaugeCircumference * 0.75; // 270°
-  const rpmRatio = Math.max(0.03, Math.min(1, rpm / 7000));
-  const arcDashOffset = arcMax * (1 - rpmRatio);
-
-  const accentHex =
-    isOverLimit
-      ? '#ef4444'
-      : driveMode === 'SPORT'
-      ? '#f43f5e'
-      : driveMode === 'ECO'
-      ? '#10b981'
-      : '#38bdf8';
-
-  const accentBorder =
+  const ringColor =
     driveMode === 'SPORT'
-      ? 'border-rose-500/45'
+      ? 'rgba(239, 68, 68, 0.85)'
       : driveMode === 'ECO'
-      ? 'border-emerald-400/40'
-      : 'border-cyan-400/30';
+      ? 'rgba(16, 185, 129, 0.8)'
+      : 'rgba(59, 130, 246, 0.9)';
 
-  const dockItems: {
-    id: ActiveModule;
-    icon: React.ElementType;
+  const ringSoftGlow =
+    driveMode === 'SPORT'
+      ? 'rgba(239, 68, 68, 0.25)'
+      : driveMode === 'ECO'
+      ? 'rgba(16, 185, 129, 0.22)'
+      : 'rgba(37, 99, 235, 0.32)';
+
+  const navItems: {
+    id: string;
+    module?: ActiveModule;
     label: string;
+    sub: string;
+    icon: React.ElementType;
     badge?: number;
+    onClick: () => void;
   }[] = [
-    { id: 'HOME', icon: Home, label: 'Cockpit' },
-    { id: 'APPS', icon: LayoutGrid, label: 'Car Apps' },
-    { id: 'MAPS', icon: Navigation, label: 'Navigation' },
-    { id: 'TELEMETRY', icon: Gauge, label: 'GPS Intel' },
-    { id: 'VAULT', icon: ShieldCheck, label: 'Service Vault', badge: vaultAlerts },
-    { id: 'SETTINGS', icon: Settings, label: 'System Studio' },
+    {
+      id: 'HOME',
+      module: 'HOME',
+      label: 'Controls',
+      sub: `${driveMode} • ${speed > 1 ? `${speed.toFixed(1)} km/h` : 'Parked'}`,
+      icon: Car,
+      onClick: () => setActiveModule('HOME'),
+    },
+    {
+      id: 'MAPS',
+      module: 'MAPS',
+      label: 'Location',
+      sub: gpsStatus.fix ? `${compassDir(gpsStatus.heading)} • ${gpsStatus.alt}m • ${gpsStatus.sats} SAT` : 'GPS Navigation',
+      icon: Navigation,
+      onClick: () => setActiveModule('MAPS'),
+    },
+    {
+      id: 'RADIO',
+      label: 'FM Radio',
+      sub: 'Native Head Unit Tuner',
+      icon: Radio,
+      onClick: () => {
+        showToast('Opening FM Radio');
+        CarHardware.launchCarFunction('RADIO');
+      },
+    },
+    {
+      id: 'BLUETOOTH',
+      label: 'Bluetooth',
+      sub: 'Phone Calls & Audio',
+      icon: Bluetooth,
+      onClick: () => {
+        showToast('Opening Bluetooth');
+        CarHardware.launchCarFunction('BLUETOOTH');
+      },
+    },
+    {
+      id: 'TELEMETRY',
+      module: 'TELEMETRY',
+      label: 'GPS & Performance',
+      sub: `Trip ${tripDistance.toFixed(1)} km • 0–100 & LKR`,
+      icon: Gauge,
+      onClick: () => setActiveModule('TELEMETRY'),
+    },
+    {
+      id: 'APPS',
+      module: 'APPS',
+      label: 'Car Apps',
+      sub: 'All Android Apps & EQ',
+      icon: LayoutGrid,
+      onClick: () => setActiveModule('APPS'),
+    },
+    {
+      id: 'VAULT',
+      module: 'VAULT',
+      label: 'Service & Security',
+      sub: vaultAlerts > 0 ? `${vaultAlerts} items need attention` : 'Maintenance & Documents',
+      icon: ShieldCheck,
+      badge: vaultAlerts,
+      onClick: () => setActiveModule('VAULT'),
+    },
+    {
+      id: 'SETTINGS',
+      module: 'SETTINGS',
+      label: 'System Studio',
+      sub: 'GPS Match • Sound • Hardware',
+      icon: Settings,
+      onClick: () => setActiveModule('SETTINGS'),
+    },
   ];
 
   return (
     <div
       onTouchStart={handleTouchStart}
-      className="relative w-full h-full overflow-hidden select-none font-sans bg-[#04070d] flex flex-col"
+      className="relative w-full h-full overflow-hidden select-none bg-[#06070a] text-[#f4f6fa] flex"
       style={{ filter: brightness !== 1 ? `brightness(${brightness})` : 'none' }}
     >
-      {/* 1. SLEEK TOP AUTOMOTIVE STATUS BAR (46px) */}
-      <header className="relative z-30 h-[46px] px-5 bg-[#060a14] border-b border-white/10 flex items-center justify-between shrink-0">
-        {/* Brand & Drive Mode */}
-        <div className="flex items-center">
-          <div className="w-2.5 h-2.5 rounded-full mr-2.5" style={{ backgroundColor: accentHex }} />
-          <span className="text-xs font-extrabold tracking-[0.3em] text-white">ALLION 240</span>
-          <span className="ml-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-widest bg-white/10 text-cyan-300 border border-white/10">
-            SANKALPA EDITION
-          </span>
+      {/* ==================== LEFT OEM SIDEBAR (EXACT TESLA / LUXURY PROPORTIONS) ==================== */}
+      <aside className="relative z-30 w-[290px] h-full shrink-0 bg-[#0c0d11] border-r border-white/[0.06] flex flex-col justify-between px-4 py-5">
+        {/* Top Vehicle Title & Live Status */}
+        <div className="px-2 pb-4 border-b border-white/[0.06]">
+          <div className="flex items-center justify-between">
+            <h1 className="text-xl font-medium tracking-tight text-white">Allion 240</h1>
+            <span className="font-mono text-xs text-white/55">{timeStr}</span>
+          </div>
+
+          <div className="flex items-center justify-between mt-2">
+            <div className="flex items-center text-xs text-white/65">
+              <span
+                className={`w-2 h-2 rounded-full mr-2 ${
+                  speed > 1 ? 'bg-blue-400' : 'bg-emerald-400'
+                }`}
+              />
+              <span>{speed > 1 ? `Driving • ${gearLabel}` : 'Parked'}</span>
+            </div>
+            <span className="text-[11px] font-mono text-white/45">
+              {simulatorEnabled ? 'SIM' : gpsStatus.fix ? `GPS ${gpsStatus.sats} SAT` : 'GPS'}
+            </span>
+          </div>
         </div>
 
-        {/* Center Live Clock + Compass + Altitude */}
-        <div className="flex items-center font-mono text-xs text-slate-200">
-          <span className="text-base font-bold text-white mr-3">{timeStr}</span>
-          <span className="text-[11px] text-slate-400 mr-3">{dayDateStr}</span>
-          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-[11px] text-cyan-300 flex items-center mr-2">
-            <Compass size={12} className="mr-1" />
-            {compassDir(gpsStatus.heading)} {gpsStatus.heading}°
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-[11px] text-slate-300">
-            ALT {gpsStatus.alt}m
-          </span>
-        </div>
-
-        {/* Right Hardware Status & Environment Controls */}
-        <div className="flex items-center">
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold mr-2.5 border ${
-              simulatorEnabled
-                ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
-                : gpsStatus.fix
-                ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                : 'bg-slate-800 border-white/10 text-slate-300'
-            }`}
-          >
-            {simulatorEnabled ? 'SIM MODE' : gpsStatus.fix ? `GPS ${gpsStatus.sats} SAT` : 'GPS SYNC'}
-          </span>
-
-          <button onClick={toggleRain} title="Rain" className="p-1.5 rounded-lg bg-white/5 mr-1.5 cursor-pointer">
-            <CloudRain size={14} className={isRaining ? 'text-sky-300' : 'text-slate-400'} />
-          </button>
-          <button onClick={toggleHeadlights} title="Headlights" className="p-1.5 rounded-lg bg-white/5 mr-1.5 cursor-pointer">
-            <Lightbulb size={14} className={headlightsOn ? 'text-amber-300' : 'text-slate-400'} />
-          </button>
-          <button onClick={toggleNight} title="Day/Night" className="p-1.5 rounded-lg bg-white/5 mr-2.5 cursor-pointer">
-            {isNight ? <Moon size={14} className="text-cyan-300" /> : <Sun size={14} className="text-amber-300" />}
-          </button>
-          <Wifi size={14} className="text-emerald-400" />
-        </div>
-      </header>
-
-      {/* 2. MAIN 3-ZONE LUXURY COCKPIT WORKSPACE */}
-      <main className="relative flex-1 flex overflow-hidden">
-        {/* LEFT ZONE: PRECISION DIGITAL INSTRUMENT CLUSTER POD (310px) */}
-        <section className={`relative z-20 w-[310px] shrink-0 bg-[#070c17] border-r ${accentBorder} p-4 flex flex-col justify-between`}>
-          {/* Circular SVG Tachometer + Exact 0.0 Decimal Speedometer */}
-          <div className="flex flex-col items-center justify-center pt-1">
-            <div className="relative w-[224px] h-[224px] flex items-center justify-center">
-              <svg width="224" height="224" viewBox="0 0 224 224" className="block">
-                {/* Background Track Arc (270 deg) */}
-                <circle
-                  cx="112"
-                  cy="112"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.09)"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={`${arcMax} ${gaugeCircumference}`}
-                  transform="rotate(135 112 112)"
+        {/* Clean Flat OEM Navigation Menu */}
+        <nav className="flex-1 overflow-y-auto py-3 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = item.module && activeModule === item.module;
+            return (
+              <button
+                key={item.id}
+                onClick={item.onClick}
+                className={`w-full flex items-center px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[#1e2027] text-white'
+                    : 'bg-transparent text-white/70 hover:bg-white/[0.04] hover:text-white'
+                }`}
+              >
+                <Icon
+                  size={17}
+                  className={`mr-3.5 shrink-0 ${isActive ? 'text-white' : 'text-white/45'}`}
                 />
-                {/* Live RPM Glow Arc */}
-                <circle
-                  cx="112"
-                  cy="112"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke={rpm > 5600 ? '#ef4444' : accentHex}
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={`${arcMax} ${gaugeCircumference}`}
-                  strokeDashoffset={arcDashOffset}
-                  transform="rotate(135 112 112)"
-                  style={{ transition: 'stroke-dashoffset 80ms linear' }}
-                />
-              </svg>
-
-              {/* Center Exact Decimal Digital Speed Readout */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="text-[10px] font-bold tracking-[0.3em] text-slate-400 uppercase mb-0.5">
-                  {isOverLimit ? 'OVERSPEED' : 'LIVE SPEED'}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[13px] ${isActive ? 'font-semibold text-white' : 'font-medium'}`}>
+                      {item.label}
+                    </span>
+                    {item.badge && item.badge > 0 ? (
+                      <span className="w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="text-[11px] text-white/40 truncate mt-0.5">{item.sub}</div>
                 </div>
-                <div className="flex items-baseline font-mono">
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Minimal Vehicle Plate & Native Media Controls */}
+        <div className="pt-3 border-t border-white/[0.06] px-1 flex items-center justify-between">
+          <div>
+            <div className="text-[10px] font-semibold tracking-[0.22em] text-white/40 uppercase">
+              NZT240
+            </div>
+            <div className="text-[11px] font-medium text-white/80 tracking-wide">
+              SANKALPA
+            </div>
+          </div>
+
+          <div className="flex items-center bg-[#15171d] rounded-xl px-2 py-1.5 border border-white/[0.06]">
+            <button
+              onClick={() => CarHardware.mediaControl('prev')}
+              className="p-1 text-white/65 hover:text-white cursor-pointer"
+            >
+              <SkipBack size={14} />
+            </button>
+            <button
+              onClick={() => {
+                setIsPlaying((p) => !p);
+                CarHardware.mediaControl('play_pause');
+              }}
+              className="p-1 mx-1.5 text-white cursor-pointer"
+            >
+              {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+            </button>
+            <button
+              onClick={() => CarHardware.mediaControl('next')}
+              className="p-1 text-white/65 hover:text-white cursor-pointer"
+            >
+              <SkipForward size={14} />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* ==================== RIGHT PANORAMIC OEM STAGE ==================== */}
+      <main className="relative flex-1 h-full bg-[#06070a] overflow-hidden flex flex-col">
+        {/* HOME / CONTROLS HERO STAGE */}
+        {activeModule === 'HOME' && (
+          <div className="relative w-full h-full flex flex-col justify-between">
+            {/* Optional Live Road Driving Mode OR Seamless Obsidian Studio 3D Car */}
+            {roadView ? (
+              <div className="absolute inset-0 z-0">
+                <CarStage />
+                <div
+                  style={{
+                    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+                    background:
+                      'linear-gradient(180deg, rgba(6,7,10,0.72) 0%, rgba(6,7,10,0.05) 28%, rgba(6,7,10,0.05) 72%, rgba(6,7,10,0.88) 100%)',
+                  }}
+                  className="pointer-events-none"
+                />
+              </div>
+            ) : (
+              <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none">
+                {/* Ambient Deep Blue Studio Backlight */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    width: '76%',
+                    height: '62%',
+                    background: `radial-gradient(ellipse at 50% 62%, ${ringSoftGlow} 0%, rgba(6,7,10,0) 70%)`,
+                  }}
+                />
+
+                {/* Hero Allion 240 Container + Elliptical Glowing Floor Ring (Matches Tesla Example) */}
+                <div className="relative w-[78%] max-w-[740px] flex items-center justify-center translate-y-2">
+                  {/* Glowing Elliptical Floor Ring Under Tires */}
+                  <div
+                    className="allion-floor-ring"
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      bottom: '5%',
+                      width: '94%',
+                      height: '76px',
+                      borderRadius: '50%',
+                      border: `2px solid ${ringColor}`,
+                      boxShadow: `0 0 28px ${ringColor}, inset 0 0 24px ${ringSoftGlow}`,
+                    }}
+                  />
+                  {/* Soft Floor Reflection Glow */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      bottom: '1%',
+                      transform: 'translateX(-50%)',
+                      width: '86%',
+                      height: '64px',
+                      borderRadius: '50%',
+                      background: `radial-gradient(ellipse at center, ${ringSoftGlow} 0%, rgba(6,7,10,0) 75%)`,
+                    }}
+                  />
+
+                  {/* Seamless Edge-Blended Allion 240 Studio Image */}
+                  <div className="relative w-full overflow-hidden">
+                    <img
+                      src="./car/allion-front.png"
+                      alt="Toyota Allion 240"
+                      decoding="sync"
+                      loading="eager"
+                      className="w-full h-auto block relative z-10"
+                      style={{
+                        mixBlendMode: 'lighten',
+                        opacity: 0.98,
+                      }}
+                    />
+
+                    {/* Edge Radial Vignette so photo melts 100% invisibly into #06070a */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 0, right: 0, bottom: 0, left: 0,
+                        zIndex: 15,
+                        background:
+                          'radial-gradient(ellipse 68% 64% at 50% 52%, rgba(6,7,10,0) 58%, rgba(6,7,10,0.85) 88%, #06070a 100%)',
+                      }}
+                    />
+
+                    {/* Interactive Headlight Flash Overlay */}
+                    {(flashPulse || headlightsOn) && (
+                      <>
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: '21%',
+                            top: '53%',
+                            width: flashPulse ? '190px' : '95px',
+                            height: flashPulse ? '190px' : '95px',
+                            transform: 'translate(-50%, -50%)',
+                            zIndex: 20,
+                            borderRadius: '50%',
+                            background:
+                              'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(191,219,254,0.35) 35%, transparent 70%)',
+                            transition: 'all 250ms ease-out',
+                          }}
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: '48%',
+                            top: '53.5%',
+                            width: flashPulse ? '210px' : '105px',
+                            height: flashPulse ? '210px' : '105px',
+                            transform: 'translate(-50%, -50%)',
+                            zIndex: 20,
+                            borderRadius: '50%',
+                            background:
+                              'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(191,219,254,0.35) 35%, transparent 70%)',
+                            transition: 'all 250ms ease-out',
+                          }}
+                        />
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TOP BAR INSIDE RIGHT STAGE: Minimal Speed Readout (Left) + Voice/Status (Right) */}
+            <div className="relative z-20 flex items-start justify-between px-8 pt-6">
+              {/* Ultra-Clean Tesla-Style Decimal Speed Readout */}
+              <div>
+                <div className="flex items-baseline font-light">
                   <span
-                    className={`text-6xl font-black tracking-tighter leading-none ${
+                    className={`text-6xl font-light tracking-tight leading-none font-mono ${
                       isOverLimit ? 'text-red-400' : 'text-white'
                     }`}
                   >
                     {speedInt}
                   </span>
-                  <span className="text-2xl font-bold leading-none" style={{ color: accentHex }}>
+                  <span className="text-2xl font-light font-mono text-white/60 leading-none">
                     .{speedDec}
                   </span>
+                  <span className="ml-2 text-xs font-medium tracking-[0.22em] text-white/45 uppercase">
+                    KM/H
+                  </span>
+                  <span className="ml-3 px-2 py-0.5 rounded bg-white/10 font-mono text-xs font-semibold text-white">
+                    {gearLabel}
+                  </span>
                 </div>
-                <div className="text-[11px] font-bold tracking-[0.28em] text-slate-400 mt-1">KM / H</div>
 
-                {/* Gear Pill */}
-                <div
-                  className="mt-2.5 px-3.5 py-0.5 rounded-full font-mono text-xs font-black tracking-wider"
-                  style={{
-                    backgroundColor: gear === 0 ? 'rgba(255,255,255,0.14)' : accentHex,
-                    color: gear === 0 ? '#ffffff' : '#030712',
-                  }}
-                >
-                  {gearLabel} • {Math.round(rpm)} RPM
+                {/* Hairline 2px Minimalist RPM Bar */}
+                <div className="mt-2.5 w-48 h-[2px] bg-white/10 overflow-hidden rounded-full">
+                  <div
+                    className="h-full transition-all duration-100"
+                    style={{
+                      width: `${rpmPct}%`,
+                      backgroundColor: rpm > 5600 ? '#ef4444' : '#ffffff',
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between w-48 mt-1 text-[10px] font-mono text-white/40">
+                  <span>{Math.round(rpm)} RPM</span>
+                  <span>LIMIT {speedLimit}</span>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Live Drivetrain Telemetry Grid */}
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="py-2 px-1.5 rounded-xl bg-white/[0.04] border border-white/10">
-              <div className="text-[9px] text-slate-400 uppercase">BOOST</div>
-              <div className="text-xs font-mono font-bold text-cyan-300 mt-0.5">
-                {turboBoost >= 0 ? `+${turboBoost.toFixed(1)}` : turboBoost.toFixed(1)}
-              </div>
-            </div>
-            <div className="py-2 px-1.5 rounded-xl bg-white/[0.04] border border-white/10">
-              <div className="text-[9px] text-slate-400 uppercase">THROTTLE</div>
-              <div className="text-xs font-mono font-bold text-white mt-0.5">{Math.round(throttle)}%</div>
-            </div>
-            <div className="py-2 px-1.5 rounded-xl bg-white/[0.04] border border-white/10">
-              <div className="text-[9px] text-slate-400 uppercase">TRIP</div>
-              <div className="text-xs font-mono font-bold text-emerald-300 mt-0.5">{tripDistance.toFixed(1)}k</div>
-            </div>
-          </div>
-
-          {/* 3-Mode Drive Selector */}
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-slate-400 mb-1.5">
-              Drive Dynamics
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((mode) => (
+              {/* Minimal Right Status + Hey Allion Voice Status Pill */}
+              <div className="flex items-center">
                 <button
-                  key={mode}
-                  onClick={() => executeCommand(`${mode} mode`)}
-                  className={`py-2.5 rounded-xl text-[11px] font-extrabold tracking-wider cursor-pointer border ${
-                    driveMode === mode
-                      ? mode === 'SPORT'
-                        ? 'bg-rose-500 text-white border-rose-300'
-                        : mode === 'ECO'
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-300'
-                        : 'bg-cyan-500 text-slate-950 border-cyan-300'
-                      : 'bg-white/[0.05] text-slate-300 border-white/10'
+                  onClick={toggleWakeWord}
+                  className={`flex items-center px-3.5 py-2 rounded-full text-xs mr-3 transition-colors cursor-pointer ${
+                    wakeWordEnabled || voiceState === 'LISTENING'
+                      ? 'bg-[#1d2330] text-white border border-blue-400/40'
+                      : 'bg-[#12141a] text-white/65 border border-white/[0.08]'
                   }`}
                 >
-                  {mode}
+                  {voiceState === 'SPEAKING' ? (
+                    <Volume2 size={13} className="mr-2 text-blue-400" />
+                  ) : voiceState === 'LISTENING' || wakeWordEnabled ? (
+                    <Mic size={13} className="mr-2 text-blue-400 animate-pulse" />
+                  ) : (
+                    <MicOff size={13} className="mr-2 text-white/45" />
+                  )}
+                  <span className="max-w-[200px] truncate">
+                    {heardLive
+                      ? `"${heardLive}"`
+                      : voiceState === 'LISTENING'
+                      ? 'Listening...'
+                      : wakeWordEnabled
+                      ? 'Say "Hey Allion"'
+                      : reply.length < 30
+                      ? reply
+                      : 'Hey Allion'}
+                  </span>
                 </button>
-              ))}
+
+                <div className="flex items-center text-white/50 text-xs font-mono">
+                  <Compass size={13} className="mr-1.5 text-white/60" />
+                  <span className="mr-3">{compassDir(gpsStatus.heading)}</span>
+                  <Wifi size={14} className="text-white/65" />
+                </div>
+              </div>
             </div>
-          </div>
-        </section>
 
-        {/* CENTER ZONE: PANORAMIC LIVING ALLION 240 STAGE + SLIM VOICE & MEDIA BARS */}
-        <section className="relative flex-1 overflow-hidden bg-[#05070b]">
-          {/* Living 60fps Car Stage */}
-          <div className="absolute inset-0 z-0">
-            <CarStage />
-          </div>
+            {/* FLOATING OEM HAIRLINE CALLOUTS OVER THE CAR (Matches Open Frunk / Lock / Open Trunk) */}
+            {!roadView && (
+              <div className="relative z-20 flex-1 pointer-events-none">
+                {/* Left Callout: Drive Mode */}
+                <button
+                  onClick={cycleDriveMode}
+                  style={{ position: 'absolute', left: '19%', top: '12%' }}
+                  className="pointer-events-auto flex flex-col items-start text-left group cursor-pointer"
+                >
+                  <span className="text-[11px] text-white/45 group-hover:text-white/75">Drive Mode</span>
+                  <span className="text-sm font-medium text-white tracking-wide">{driveMode}</span>
+                  <span className="w-[1px] h-12 bg-gradient-to-b from-white/35 to-transparent mt-1.5 ml-3" />
+                </button>
 
-          {/* Overspeed Border Pulse */}
-          {isOverLimit && (
-            <div
-              className="absolute inset-0 z-10 pointer-events-none"
-              style={{ boxShadow: 'inset 0 0 65px rgba(239, 68, 68, 0.7)' }}
-            />
-          )}
+                {/* Top Center Icon Callout: Voice Command */}
+                <button
+                  onClick={triggerManualListen}
+                  style={{ position: 'absolute', left: '52%', top: '6%', transform: 'translateX(-50%)' }}
+                  className="pointer-events-auto flex flex-col items-center group cursor-pointer"
+                >
+                  <div
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                      voiceState === 'LISTENING'
+                        ? 'bg-blue-500 text-white animate-pulse'
+                        : 'bg-white/[0.08] text-white/85 group-hover:bg-white/15'
+                    }`}
+                  >
+                    <Mic size={16} />
+                  </div>
+                  <span className="w-[1px] h-8 bg-gradient-to-b from-white/30 to-transparent mt-1.5" />
+                </button>
 
-          {/* Top Slim "Hey Allion" AI Voice Strip (Does NOT block the car!) */}
-          <div className="absolute top-3.5 left-4 right-4 z-20 flex items-center justify-between px-3.5 py-2 rounded-2xl bg-[#060b15]/90 border border-white/15">
-            <div className="flex items-center min-w-0">
-              <button
-                onClick={triggerManualListen}
-                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mr-3 cursor-pointer ${
-                  voiceState === 'LISTENING'
-                    ? 'bg-cyan-400 text-slate-950 animate-pulse'
-                    : voiceState === 'SPEAKING'
-                    ? 'bg-emerald-400 text-slate-950'
-                    : voiceState === 'STANDBY'
-                    ? 'bg-cyan-500/25 text-cyan-300 border border-cyan-400/50'
-                    : 'bg-white/10 text-white'
-                }`}
-              >
-                {voiceState === 'SPEAKING' ? (
-                  <Volume2 size={17} />
-                ) : voiceState === 'LISTENING' || voiceState === 'STANDBY' ? (
-                  <Mic size={17} />
-                ) : (
-                  <MicOff size={16} />
+                {/* Right Callout: Engine Exhaust Sound */}
+                <button
+                  onClick={cycleEngineSoundProfile}
+                  style={{ position: 'absolute', right: '13%', top: '12%' }}
+                  className="pointer-events-auto flex flex-col items-end text-right group cursor-pointer"
+                >
+                  <span className="text-[11px] text-white/45 group-hover:text-white/75">Acoustics</span>
+                  <span className="text-sm font-medium text-white tracking-wide">
+                    {engineSoundEnabled ? currentSoundName : 'Silent'}
+                  </span>
+                  <span className="w-[1px] h-12 bg-gradient-to-b from-white/35 to-transparent mt-1.5 mr-3" />
+                </button>
+              </div>
+            )}
+
+            {/* BOTTOM MINIMAL OEM QUICK ACTION BAR (Matches Flash | Honk | Start | Vent) */}
+            <div className="relative z-20 pb-6 px-8 flex items-center justify-between">
+              <div className="w-24">
+                {simulatorEnabled && (
+                  <input
+                    type="range"
+                    min={0}
+                    max={160}
+                    value={targetSpeed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                    className="oem-slider w-24"
+                    title="Demo Speed"
+                  />
                 )}
-              </button>
-              <div className="min-w-0">
-                <div className="text-[10px] font-extrabold tracking-[0.22em] uppercase text-cyan-400">
-                  {voiceState === 'LISTENING'
-                    ? 'Listening Now...'
-                    : voiceState === 'SPEAKING'
-                    ? 'Allion Speaking'
-                    : voiceState === 'STANDBY'
-                    ? 'Standby • Say "Hey Allion"'
-                    : 'Allion Voice AI'}
-                </div>
-                <div className="text-xs text-slate-200 truncate">
-                  {heardLive ? `"${heardLive}"` : reply}
-                </div>
+              </div>
+
+              <div className="flex items-center space-x-10">
+                <button
+                  onClick={handleFlashLights}
+                  className="flex flex-col items-center text-white/75 hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Lightbulb size={20} className={headlightsOn ? 'text-white' : 'text-white/60'} />
+                  <span className="text-[11px] text-white/55 mt-1.5">Flash</span>
+                </button>
+
+                <button
+                  onClick={() => CarHardware.launchCarFunction('RADIO')}
+                  className="flex flex-col items-center text-white/75 hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Radio size={20} className="text-white/75" />
+                  <span className="text-[11px] text-white/55 mt-1.5">Radio</span>
+                </button>
+
+                <button
+                  onClick={() => CarHardware.launchCarFunction('EQUALIZER')}
+                  className="flex flex-col items-center text-white/75 hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Sliders size={20} className="text-white/75" />
+                  <span className="text-[11px] text-white/55 mt-1.5">DSP EQ</span>
+                </button>
+
+                <button
+                  onClick={() => setRoadView((r) => !r)}
+                  className="flex flex-col items-center text-white/75 hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Eye size={20} className={roadView ? 'text-blue-400' : 'text-white/75'} />
+                  <span className="text-[11px] text-white/55 mt-1.5">
+                    {roadView ? 'Studio' : 'Road'}
+                  </span>
+                </button>
+
+                <button
+                  onClick={toggleRain}
+                  className="flex flex-col items-center text-white/75 hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <CloudRain size={20} className={isRaining ? 'text-blue-400' : 'text-white/65'} />
+                  <span className="text-[11px] text-white/55 mt-1.5">Rain</span>
+                </button>
+
+                <button
+                  onClick={() => useCarStore.setState({ antiGlareDimmer: !antiGlareDimmer })}
+                  className="flex flex-col items-center text-white/75 hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Moon size={20} className={antiGlareDimmer ? 'text-blue-400' : 'text-white/65'} />
+                  <span className="text-[11px] text-white/55 mt-1.5">Night</span>
+                </button>
+              </div>
+
+              <div className="w-24 flex justify-end">
+                {simulatorEnabled && (
+                  <button
+                    onClick={() => setSpeed(0)}
+                    className="text-[11px] font-medium text-white/45 hover:text-white cursor-pointer"
+                  >
+                    Stop
+                  </button>
+                )}
               </div>
             </div>
-
-            <button
-              onClick={toggleWakeWord}
-              className={`ml-3 px-3 py-1.5 rounded-xl text-[10px] font-bold tracking-wider shrink-0 flex items-center border cursor-pointer ${
-                wakeWordEnabled
-                  ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
-                  : 'bg-white/10 border-white/15 text-slate-300'
-              }`}
-            >
-              <Radio size={12} className={`mr-1.5 ${wakeWordEnabled ? 'animate-pulse' : ''}`} />
-              <span>HEY ALLION</span>
-            </button>
           </div>
+        )}
 
-          {/* Bottom Slim Native Media & Engine Sound Strip */}
-          <div className="absolute bottom-3.5 left-4 right-4 z-20 flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#060b15]/92 border border-white/15">
-            <div className="flex items-center">
-              <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center mr-2.5">
-                <Music size={15} className="text-cyan-300" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-white">Car Audio Bridge</div>
-                <div className="text-[10px] text-slate-400">BT / Spotify / Media</div>
-              </div>
-            </div>
-
-            <div className="flex items-center">
-              <button
-                onClick={() => CarHardware.mediaControl('prev')}
-                className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white mr-2 active:scale-95 cursor-pointer"
-              >
-                <SkipBack size={15} />
-              </button>
-              <button
-                onClick={() => {
-                  setIsPlaying((p) => !p);
-                  CarHardware.mediaControl('play_pause');
-                }}
-                className="w-10 h-10 rounded-xl bg-cyan-500 text-slate-950 flex items-center justify-center mr-2 active:scale-95 cursor-pointer"
-              >
-                {isPlaying ? <Pause size={17} /> : <Play size={17} />}
-              </button>
-              <button
-                onClick={() => CarHardware.mediaControl('next')}
-                className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white active:scale-95 cursor-pointer"
-              >
-                <SkipForward size={15} />
-              </button>
-            </div>
-
-            <button
-              onClick={cycleEngineSoundProfile}
-              className={`px-3 py-2 rounded-xl text-[11px] font-bold border flex items-center cursor-pointer ${
-                engineSoundEnabled
-                  ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
-                  : 'bg-white/5 border-white/15 text-slate-400'
-              }`}
-            >
-              <Zap size={13} className="mr-1.5" />
-              <span>{engineSoundEnabled ? currentSoundName : 'Exhaust OFF'}</span>
-            </button>
-          </div>
-        </section>
-
-        {/* RIGHT ZONE: LUXURY HARDWARE COMMAND DECK (290px) */}
-        <section className={`relative z-20 w-[290px] shrink-0 bg-[#070c17] border-l ${accentBorder} p-4 flex flex-col justify-between`}>
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.26em] text-slate-400">
-                Quick Command Deck
-              </span>
-              <span className="text-[10px] font-mono text-cyan-400">LIMIT {speedLimit}</span>
-            </div>
-
-            {/* Large High-Contrast Touch Tiles (Direct Native Android Hardware) */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                onClick={() => CarHardware.launchCarFunction('RADIO')}
-                className="p-3.5 rounded-2xl bg-sky-500/15 border border-sky-400/35 flex flex-col items-start active:scale-95 cursor-pointer"
-              >
-                <Radio size={20} className="text-sky-300 mb-2" />
-                <span className="text-xs font-bold text-white">FM Radio</span>
-                <span className="text-[10px] text-sky-300/80">Car Tuner</span>
-              </button>
-
-              <button
-                onClick={() => CarHardware.launchCarFunction('BLUETOOTH')}
-                className="p-3.5 rounded-2xl bg-indigo-500/15 border border-indigo-400/35 flex flex-col items-start active:scale-95 cursor-pointer"
-              >
-                <Bluetooth size={20} className="text-indigo-300 mb-2" />
-                <span className="text-xs font-bold text-white">BT Phone</span>
-                <span className="text-[10px] text-indigo-300/80">Calls & Audio</span>
-              </button>
-
-              <button
-                onClick={() => CarHardware.launchCarFunction('EQUALIZER')}
-                className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/35 flex flex-col items-start active:scale-95 cursor-pointer"
-              >
-                <Sliders size={20} className="text-amber-300 mb-2" />
-                <span className="text-xs font-bold text-white">DSP EQ</span>
-                <span className="text-[10px] text-amber-300/80">Sound Stage</span>
-              </button>
-
-              <button
-                onClick={() => CarHardware.launchCarFunction('MAPS')}
-                className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex flex-col items-start active:scale-95 cursor-pointer"
-              >
-                <Navigation size={20} className="text-emerald-300 mb-2" />
-                <span className="text-xs font-bold text-white">Maps GPS</span>
-                <span className="text-[10px] text-emerald-300/80">Navigate</span>
-              </button>
-
-              <button
-                onClick={() => setActiveModule('TELEMETRY')}
-                className="p-3.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 flex flex-col items-start active:scale-95 cursor-pointer"
-              >
-                <Gauge size={20} className="text-cyan-300 mb-2" />
-                <span className="text-xs font-bold text-white">GPS Intel</span>
-                <span className="text-[10px] text-cyan-300/80">0–100 & LKR</span>
-              </button>
-
-              <button
-                onClick={() => setActiveModule('APPS')}
-                className="p-3.5 rounded-2xl bg-white/[0.07] border border-white/15 flex flex-col items-start active:scale-95 cursor-pointer"
-              >
-                <LayoutGrid size={20} className="text-slate-200 mb-2" />
-                <span className="text-xs font-bold text-white">All Apps</span>
-                <span className="text-[10px] text-slate-400">Android OS</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Live Android Head Unit Master Volume Bar */}
-          <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/10">
-            <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span className="font-bold text-slate-200 flex items-center">
-                <Volume2 size={14} className="text-cyan-400 mr-1.5" /> Master Volume
-              </span>
-              <span className="font-mono font-bold text-cyan-300">{volumePct}%</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={volumePct}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setVolumePct(v);
-                CarHardware.setMediaVolume(v);
-              }}
-              className="w-full accent-cyan-400 cursor-pointer"
-            />
-          </div>
-        </section>
-
-        {/* SLIDE-IN MODULE DRAWER OVERLAY (APPS / MAPS / GPS INTEL / VAULT / STUDIO) */}
+        {/* INTEGRATED FULL-STAGE SUB-MODULES (NO AWKWARD FLOATING POPUPS) */}
         {activeModule !== 'HOME' && (
-          <aside className="absolute right-4 top-1/2 -translate-y-1/2 z-40">
+          <div className="relative w-full h-full p-6 overflow-y-auto bg-[#08090d]">
             <Suspense
               fallback={
-                <div className="px-6 py-4 rounded-2xl bg-[#070c17] border border-cyan-400/30 text-white text-xs">
-                  Loading Module...
+                <div className="h-full flex items-center justify-center text-xs text-white/50">
+                  Loading...
                 </div>
               }
             >
               {activeModule === 'TELEMETRY' && <GpsIntelligencePanel />}
               {activeModule === 'SETTINGS' && <SystemStudioPanel />}
-              {activeModule === 'VAULT' && <MaintenanceVault />}
+              {activeModule === 'VAULT' && (
+                <div className="max-w-2xl mx-auto">
+                  <MaintenanceVault />
+                </div>
+              )}
               {activeModule === 'APPS' && <AppDrawerPanel />}
               {activeModule === 'MAPS' && <NavHubPanel />}
             </Suspense>
-          </aside>
+          </div>
         )}
       </main>
 
-      {/* Anti-Glare Night Filter */}
+      {/* Subtle Anti-Glare Night Layer */}
       {antiGlareDimmer && (
-        <div className="absolute inset-0 z-40 pointer-events-none bg-black/35" />
+        <div className="absolute inset-0 z-40 pointer-events-none bg-black/40" />
       )}
 
-      {gestureToast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-5 py-2 rounded-full bg-[#060b15] border border-cyan-400/50 text-xs font-bold text-white">
-          {gestureToast}
+      {/* Overspeed Subtle Red Edge Pulse */}
+      {isOverLimit && (
+        <div
+          className="absolute inset-0 z-40 pointer-events-none"
+          style={{ boxShadow: 'inset 0 0 55px rgba(239, 68, 68, 0.55)' }}
+        />
+      )}
+
+      {toast && (
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2 rounded-full bg-[#1a1d24] border border-white/10 text-xs font-medium text-white">
+          {toast}
         </div>
       )}
 
@@ -602,63 +734,6 @@ export const Dashboard: React.FC = () => {
           <CabinOverlay />
         </Suspense>
       )}
-
-      {/* 3. ULTRA-CLEAN BOTTOM NAVIGATION DOCK (56px) */}
-      <footer className="relative z-30 h-[56px] px-5 bg-[#060a14] border-t border-white/10 flex items-center justify-between shrink-0">
-        <div className="flex items-center">
-          {dockItems.map(({ id, icon: Icon, label, badge }) => {
-            const active = activeModule === id;
-            return (
-              <button
-                key={id}
-                onClick={() => setActiveModule(id)}
-                className={`relative flex items-center px-3.5 h-10 rounded-xl mr-2 text-xs font-bold cursor-pointer border ${
-                  active
-                    ? 'bg-cyan-500 text-slate-950 border-cyan-300'
-                    : 'bg-white/[0.06] text-slate-200 border-white/10'
-                }`}
-              >
-                <Icon size={16} />
-                <span className="ml-2">{label}</span>
-                {badge && badge > 0 ? (
-                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
-                    {badge}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center">
-          {simulatorEnabled ? (
-            <div className="flex items-center">
-              <span className="text-[10px] font-mono text-amber-300 mr-2">SIM</span>
-              <input
-                type="range"
-                min={0}
-                max={160}
-                value={targetSpeed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
-                className="w-28 accent-cyan-400 mr-2 cursor-pointer"
-              />
-              <button
-                onClick={() => setSpeed(0)}
-                className="px-3 py-1.5 rounded-lg bg-red-500/30 border border-red-400/40 text-red-200 text-[11px] font-bold cursor-pointer"
-              >
-                BRAKE
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setActiveModule('SETTINGS')}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-mono font-bold cursor-pointer"
-            >
-              LIVE GPS • CALIBRATE
-            </button>
-          )}
-        </div>
-      </footer>
     </div>
   );
 };

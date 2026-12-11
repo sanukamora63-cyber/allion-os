@@ -1,17 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Bluetooth,
   Cpu,
   Gauge,
   HardDrive,
   Radio,
   RotateCcw,
-  Settings,
   Sliders,
   Volume2,
   Wifi,
-  X,
-  Zap,
 } from 'lucide-react';
 import { SOUND_PROFILES, useCarStore } from '../../core/store/useCarStore';
 import {
@@ -24,7 +22,7 @@ import {
 } from '../../core/native/carHardware';
 import { getGpsCalibration, saveGpsCalibration, type GpsCalibration } from '../../core/sensors/useGpsSpeed';
 
-type StudioTab = 'GPS_CAL' | 'AUDIO' | 'SYSTEM' | 'LINKS';
+type StudioTab = 'GPS_CAL' | 'AUDIO' | 'LINKS' | 'SYSTEM';
 
 export const SystemStudioPanel: React.FC = () => {
   const {
@@ -63,143 +61,146 @@ export const SystemStudioPanel: React.FC = () => {
   };
 
   return (
-    <div className="w-[440px] max-h-[545px] rounded-2xl bg-[#090e18]/95 border border-cyan-400/25 text-white flex flex-col overflow-hidden shadow-2xl">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <div className="flex items-center">
-          <Settings size={16} className="text-cyan-400 mr-2" />
-          <span className="text-sm font-bold tracking-wide">System & Sound Studio</span>
+    <div className="w-full max-w-3xl mx-auto text-white space-y-5">
+      <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+        <div>
+          <h2 className="text-xl font-medium tracking-tight">System Studio</h2>
+          <p className="text-xs text-white/45 mt-0.5">GPS speedometer calibration, acoustics, hardware links & diagnostics</p>
         </div>
-        <button onClick={() => setActiveModule('HOME')} className="p-1.5 rounded-lg bg-white/10 text-slate-300 cursor-pointer">
-          <X size={15} />
+        <button
+          onClick={() => setActiveModule('HOME')}
+          className="flex items-center px-3.5 py-2 rounded-xl bg-[#181a21] text-xs font-medium text-white/80 cursor-pointer"
+        >
+          <ArrowLeft size={14} className="mr-1.5" /> Controls
         </button>
       </div>
 
-      <div className="flex px-3.5 py-2 border-b border-white/10 bg-black/30">
+      <div className="flex p-1 rounded-xl bg-[#13151b] border border-white/[0.06]">
         {([
           ['GPS_CAL', 'GPS Match', Gauge],
-          ['AUDIO', 'Sound', Volume2],
-          ['LINKS', 'Link Apps', Radio],
-          ['SYSTEM', 'Hardware', Cpu],
+          ['AUDIO', 'Audio & Display', Volume2],
+          ['LINKS', 'Hardware Links', Radio],
+          ['SYSTEM', 'System Info', Cpu],
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`flex-1 flex items-center justify-center py-1.5 rounded-xl text-[11px] font-bold mr-1.5 last:mr-0 cursor-pointer ${
-              tab === id ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
+            className={`flex-1 flex items-center justify-center py-2 rounded-lg text-xs font-medium cursor-pointer ${
+              tab === id ? 'bg-[#252832] text-white' : 'text-white/50 hover:text-white/80'
             }`}
           >
-            <Icon size={12} className="mr-1" />
+            <Icon size={13} className="mr-1.5" />
             <span>{label}</span>
           </button>
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-        {tab === 'GPS_CAL' && (
-          <>
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-cyan-300">Exact Cluster Speed Calibration</span>
-                <button
-                  onClick={() => updateCal({ multiplier: 1.0, offsetKmh: 0.0 })}
-                  className="text-slate-400 hover:text-white flex items-center cursor-pointer"
-                >
-                  <RotateCcw size={12} className="mr-1" /> Reset
-                </button>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Match Allion OS speed to your Toyota Allion 240 speedometer to the exact decimal.
-              </p>
-
+      {tab === 'GPS_CAL' && (
+        <div className="space-y-4">
+          <div className="p-5 rounded-2xl bg-[#13151b] border border-white/[0.06] space-y-4">
+            <div className="flex items-center justify-between">
               <div>
-                <div className="flex justify-between mb-1">
-                  <span>Scale Factor</span>
-                  <span className="font-mono text-cyan-300 font-bold">{(cal.multiplier * 100).toFixed(0)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0.90}
-                  max={1.15}
-                  step={0.01}
-                  value={cal.multiplier}
-                  onChange={(e) => updateCal({ ...cal, multiplier: Number(e.target.value) })}
-                  className="w-full accent-cyan-400"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between mb-1">
-                  <span>Fine Offset</span>
-                  <span className="font-mono text-cyan-300 font-bold">
-                    {cal.offsetKmh >= 0 ? `+${cal.offsetKmh.toFixed(1)}` : cal.offsetKmh.toFixed(1)} km/h
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={-5}
-                  max={10}
-                  step={0.5}
-                  value={cal.offsetKmh}
-                  onChange={(e) => updateCal({ ...cal, offsetKmh: Number(e.target.value) })}
-                  className="w-full accent-cyan-400"
-                />
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-              <div>
-                <div className="font-bold">Speed Source Mode</div>
-                <div className="text-[11px] text-slate-400">
-                  {simulatorEnabled ? 'Demo Simulator Active (Manual Slider)' : 'Real Hardware GPS Antenna Active'}
-                </div>
+                <div className="text-sm font-medium">Speedometer Calibration</div>
+                <div className="text-xs text-white/45">Match Allion OS readout 1:1 with your dashboard needle</div>
               </div>
               <button
-                onClick={() => useCarStore.setState({ simulatorEnabled: !simulatorEnabled })}
-                className={`px-3.5 py-2 rounded-xl font-bold cursor-pointer ${
-                  simulatorEnabled ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500 text-slate-950'
-                }`}
+                onClick={() => updateCal({ multiplier: 1.0, offsetKmh: 0.0 })}
+                className="text-xs text-white/55 hover:text-white flex items-center cursor-pointer"
               >
-                {simulatorEnabled ? 'SIM MODE' : 'LIVE GPS'}
+                <RotateCcw size={12} className="mr-1" /> Reset
               </button>
             </div>
-          </>
-        )}
 
-        {tab === 'AUDIO' && (
-          <>
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold">Active Engine & Gear-Shift Sound</span>
-                <button
-                  onClick={toggleEngineSound}
-                  className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
-                    engineSoundEnabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-700 text-slate-300'
-                  }`}
-                >
-                  {engineSoundEnabled ? 'ACTIVE' : 'MUTED'}
-                </button>
+            <div>
+              <div className="flex justify-between text-xs mb-2">
+                <span className="text-white/65">Scale Factor</span>
+                <span className="font-mono text-white">{(cal.multiplier * 100).toFixed(0)}%</span>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {SOUND_PROFILES.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => useCarStore.setState({ engineSoundProfile: p.id, engineSoundEnabled: true })}
-                    className={`py-2 px-2.5 rounded-xl text-left font-semibold cursor-pointer border ${
-                      engineSoundProfile === p.id
-                        ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                        : 'bg-white/5 border-transparent text-slate-300'
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
+              <input
+                type="range"
+                min={0.90}
+                max={1.15}
+                step={0.01}
+                value={cal.multiplier}
+                onChange={(e) => updateCal({ ...cal, multiplier: Number(e.target.value) })}
+                className="oem-slider w-full"
+              />
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10 space-y-2">
-              <div className="flex justify-between">
-                <span className="font-semibold">Head Unit Master Volume</span>
-                <span className="font-mono text-cyan-300 font-bold">{vol}%</span>
+            <div>
+              <div className="flex justify-between text-xs mb-2">
+                <span className="text-white/65">Fine Offset</span>
+                <span className="font-mono text-white">
+                  {cal.offsetKmh >= 0 ? `+${cal.offsetKmh.toFixed(1)}` : cal.offsetKmh.toFixed(1)} km/h
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-5}
+                max={10}
+                step={0.5}
+                value={cal.offsetKmh}
+                onChange={(e) => updateCal({ ...cal, offsetKmh: Number(e.target.value) })}
+                className="oem-slider w-full"
+              />
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06] flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium">Speed Input Source</div>
+              <div className="text-xs text-white/45">
+                {simulatorEnabled ? 'Demo Simulator Slider Active' : 'Native Android Hardware GPS Active'}
+              </div>
+            </div>
+            <button
+              onClick={() => useCarStore.setState({ simulatorEnabled: !simulatorEnabled })}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                simulatorEnabled ? 'bg-[#252832] text-white' : 'bg-white text-black'
+              }`}
+            >
+              {simulatorEnabled ? 'Switch to Live GPS' : 'Live GPS Active'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'AUDIO' && (
+        <div className="space-y-4">
+          <div className="p-5 rounded-2xl bg-[#13151b] border border-white/[0.06] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Engine & Gear-Shift Acoustics</span>
+              <button
+                onClick={toggleEngineSound}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                  engineSoundEnabled ? 'bg-white text-black' : 'bg-[#232630] text-white/60'
+                }`}
+              >
+                {engineSoundEnabled ? 'Active' : 'Muted'}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {SOUND_PROFILES.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => useCarStore.setState({ engineSoundProfile: p.id, engineSoundEnabled: true })}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-medium cursor-pointer border ${
+                    engineSoundProfile === p.id
+                      ? 'bg-[#252832] border-white/30 text-white'
+                      : 'bg-[#0e1015] border-white/[0.05] text-white/55'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-[#13151b] border border-white/[0.06] space-y-4">
+            <div>
+              <div className="flex justify-between text-xs mb-2">
+                <span className="text-white/70">Head Unit Master Volume</span>
+                <span className="font-mono text-white">{vol}%</span>
               </div>
               <input
                 type="range"
@@ -211,14 +212,14 @@ export const SystemStudioPanel: React.FC = () => {
                   setVol(v);
                   CarHardware.setMediaVolume(v);
                 }}
-                className="w-full accent-cyan-400"
+                className="oem-slider w-full"
               />
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10 space-y-2">
-              <div className="flex justify-between">
-                <span className="font-semibold">Display Brightness</span>
-                <span className="font-mono text-amber-300">{Math.round(brightness * 100)}%</span>
+            <div>
+              <div className="flex justify-between text-xs mb-2">
+                <span className="text-white/70">Display Brightness</span>
+                <span className="font-mono text-white">{Math.round(brightness * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -227,100 +228,91 @@ export const SystemStudioPanel: React.FC = () => {
                 step={0.05}
                 value={brightness}
                 onChange={(e) => useCarStore.setState({ brightness: Number(e.target.value) })}
-                className="w-full accent-amber-400"
+                className="oem-slider w-full"
               />
-              <button
-                onClick={() => useCarStore.setState({ antiGlareDimmer: !antiGlareDimmer })}
-                className={`w-full py-2 rounded-xl font-semibold cursor-pointer ${
-                  antiGlareDimmer ? 'bg-amber-500/30 text-amber-200 border border-amber-400/50' : 'bg-white/10 text-slate-300'
-                }`}
-              >
-                {antiGlareDimmer ? 'Night Anti-Glare Filter: ON' : 'Night Anti-Glare Filter: OFF'}
-              </button>
-            </div>
-          </>
-        )}
-
-        {tab === 'LINKS' && (
-          <div className="space-y-2.5">
-            <p className="text-[11px] text-slate-400">
-              Auto-detects your Android Head Unit apps. If any button opens the wrong app, pick your exact system app below:
-            </p>
-            {([
-              ['RADIO', 'FM Radio App'],
-              ['BLUETOOTH', 'Bluetooth Phone / BT Audio'],
-              ['EQUALIZER', 'DSP Equalizer App'],
-              ['SPOTIFY', 'Music Player App'],
-              ['MAPS', 'Navigation App'],
-            ] as [CarFunctionType, string][]).map(([type, label]) => (
-              <div key={type} className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[11px] font-bold text-slate-200 mb-1">{label}</div>
-                <select
-                  value={binds[type] || ''}
-                  onChange={(e) => handleBind(type, e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#050810] border border-white/15 text-xs text-cyan-200"
-                >
-                  <option value="">Auto-Detect System App</option>
-                  {apps.map((a) => (
-                    <option key={a.packageName} value={a.packageName}>
-                      {a.name} ({a.packageName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'SYSTEM' && stats && (
-          <div className="space-y-2.5">
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10">
-              <div className="text-[10px] text-slate-400 uppercase">Detected Hardware</div>
-              <div className="text-sm font-bold text-white mt-0.5">{stats.model}</div>
-              <div className="text-[11px] text-cyan-300 mt-0.5">
-                Android {stats.androidVersion} • {stats.cpuCores} CPU Cores • {stats.speechAvailable ? 'Voice Ready' : 'Voice Engine Missing'}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 flex items-center"><Zap size={11} className="mr-1 text-emerald-400" /> RAM MEMORY</div>
-                <div className="text-base font-mono font-bold text-emerald-300 mt-1">
-                  {stats.availRamMb} / {stats.totalRamMb} MB
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 flex items-center"><HardDrive size={11} className="mr-1 text-sky-400" /> STORAGE</div>
-                <div className="text-base font-mono font-bold text-sky-300 mt-1">
-                  {stats.availStorageGb} / {stats.totalStorageGb} GB
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-                <span className="flex items-center"><Wifi size={13} className="mr-1.5 text-cyan-400" /> Wi-Fi</span>
-                <span className={stats.wifiEnabled ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
-                  {stats.wifiEnabled ? 'ON' : 'OFF'}
-                </span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-                <span className="flex items-center"><Bluetooth size={13} className="mr-1.5 text-indigo-400" /> Bluetooth</span>
-                <span className={stats.btEnabled ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
-                  {stats.btEnabled ? 'ON' : 'OFF'}
-                </span>
-              </div>
             </div>
 
             <button
-              onClick={() => CarHardware.launchCarFunction('SETTINGS')}
-              className="w-full py-2.5 rounded-xl bg-white/10 border border-white/15 font-bold flex items-center justify-center cursor-pointer"
+              onClick={() => useCarStore.setState({ antiGlareDimmer: !antiGlareDimmer })}
+              className="w-full py-2.5 rounded-xl bg-[#1e212a] text-xs font-medium text-white/85 cursor-pointer"
             >
-              <Sliders size={14} className="mr-1.5 text-cyan-400" /> Open Native Android Settings
+              {antiGlareDimmer ? 'Night Anti-Glare Dimmer: ON' : 'Night Anti-Glare Dimmer: OFF'}
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {tab === 'LINKS' && (
+        <div className="space-y-3">
+          <p className="text-xs text-white/45">
+            Bind your exact Android head unit Radio, Bluetooth & Equalizer packages if auto-detection misses a custom OEM package.
+          </p>
+          {([
+            ['RADIO', 'FM Radio App'],
+            ['BLUETOOTH', 'Bluetooth Phone / Audio'],
+            ['EQUALIZER', 'DSP Equalizer'],
+            ['SPOTIFY', 'Music Player'],
+            ['MAPS', 'Navigation App'],
+          ] as [CarFunctionType, string][]).map(([type, label]) => (
+            <div key={type} className="p-3.5 rounded-2xl bg-[#13151b] border border-white/[0.06] flex items-center justify-between">
+              <span className="text-xs font-medium text-white/85">{label}</span>
+              <select
+                value={binds[type] || ''}
+                onChange={(e) => handleBind(type, e.target.value)}
+                className="w-72 px-3 py-1.5 rounded-xl bg-[#0b0c10] border border-white/[0.08] text-xs text-white/85 outline-none"
+              >
+                <option value="">Auto-Detect System App</option>
+                {apps.map((a) => (
+                  <option key={a.packageName} value={a.packageName}>
+                    {a.name} ({a.packageName})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'SYSTEM' && stats && (
+        <div className="space-y-3">
+          <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+            <div className="text-xs text-white/45">Head Unit Hardware</div>
+            <div className="text-base font-medium mt-0.5">{stats.model}</div>
+            <div className="text-xs text-white/55 mt-1">
+              Android {stats.androidVersion} • {stats.cpuCores} Cores • {stats.speechAvailable ? 'Voice Engine Ready' : 'Install Google App for Voice'}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">Available / Total RAM</div>
+              <div className="text-lg font-mono font-light mt-1">{stats.availRamMb} / {stats.totalRamMb} MB</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45 flex items-center"><HardDrive size={12} className="mr-1.5" /> Storage</div>
+              <div className="text-lg font-mono font-light mt-1">{stats.availStorageGb} / {stats.totalStorageGb} GB</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3.5 rounded-2xl bg-[#13151b] border border-white/[0.06] flex justify-between text-xs">
+              <span className="flex items-center text-white/70"><Wifi size={14} className="mr-2" /> Wi-Fi</span>
+              <span className="text-white">{stats.wifiEnabled ? 'Connected' : 'Off'}</span>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-[#13151b] border border-white/[0.06] flex justify-between text-xs">
+              <span className="flex items-center text-white/70"><Bluetooth size={14} className="mr-2" /> Bluetooth</span>
+              <span className="text-white">{stats.btEnabled ? 'Active' : 'Off'}</span>
+            </div>
+          </div>
+
+          <button
+            onClick={() => CarHardware.launchCarFunction('SETTINGS')}
+            className="w-full py-3 rounded-2xl bg-[#1b1e27] text-xs font-medium text-white flex items-center justify-center cursor-pointer"
+          >
+            <Sliders size={14} className="mr-2" /> Open Android System Settings
+          </button>
+        </div>
+      )}
     </div>
   );
 };

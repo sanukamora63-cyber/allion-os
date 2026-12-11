@@ -10,9 +10,9 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #03050a;
-    color: #f8fafc;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #06070a;
+    color: #f4f6fa;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
@@ -29,53 +29,37 @@
 .inset-y-0 { top: 0px !important; bottom: 0px !important; }
 
 .flex.gap-1 > * + *, .inline-flex.gap-1 > * + * { margin-left: 0.25rem; }
-.flex.gap-1\.5 > * + *, .inline-flex.gap-1\.5 > * + * { margin-left: 0.375rem; }
 .flex.gap-2 > * + *, .inline-flex.gap-2 > * + * { margin-left: 0.5rem; }
-.flex.gap-2\.5 > * + *, .inline-flex.gap-2\.5 > * + * { margin-left: 0.625rem; }
 .flex.gap-3 > * + *, .inline-flex.gap-3 > * + * { margin-left: 0.75rem; }
 .flex.gap-4 > * + *, .inline-flex.gap-4 > * + * { margin-left: 1rem; }
 
 .flex-col.gap-1 > * + * { margin-left: 0 !important; margin-top: 0.25rem; }
 .flex-col.gap-2 > * + * { margin-left: 0 !important; margin-top: 0.5rem; }
 .flex-col.gap-3 > * + * { margin-left: 0 !important; margin-top: 0.75rem; }
-.flex-col.gap-4 > * + * { margin-left: 0 !important; margin-top: 1rem; }
 
-/* Cinematic Full-Screen Boot Video Keyframes (GPU translate3d/scale only) */
+/* Full-Screen Boot Video Motion (Pure GPU) */
 @keyframes allionCinemaPan {
-  0% {
-    transform: scale(1.22) translate3d(-2.5%, 1.5%, 0);
-    opacity: 0;
-  }
-  12% {
-    opacity: 1;
-  }
-  75% {
-    transform: scale(1.03) translate3d(0.8%, -0.5%, 0);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1.08) translate3d(0, 0, 0);
-    opacity: 1;
-  }
+  0% { transform: scale(1.18) translate3d(-2%, 1%, 0); opacity: 0; }
+  14% { opacity: 1; }
+  80% { transform: scale(1.02) translate3d(0.5%, 0, 0); opacity: 1; }
+  100% { transform: scale(1.05) translate3d(0, 0, 0); opacity: 1; }
 }
 
 @keyframes headlightIgnition {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
-  18% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.35); }
-  36% { opacity: 0.25; transform: translate(-50%, -50%) scale(0.85); }
-  54% { opacity: 1; transform: translate(-50%, -50%) scale(1.45); }
-  100% { opacity: 0.35; transform: translate(-50%, -50%) scale(1.05); }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  20% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.3); }
+  38% { opacity: 0.25; transform: translate(-50%, -50%) scale(0.85); }
+  58% { opacity: 1; transform: translate(-50%, -50%) scale(1.4); }
+  100% { opacity: 0.3; transform: translate(-50%, -50%) scale(1.0); }
 }
 
-@keyframes cinemaLightSweep {
-  0% { transform: translate3d(-120%, 0, 0) skewX(-20deg); opacity: 0; }
-  20% { opacity: 0.55; }
-  80% { opacity: 0.55; }
-  100% { transform: translate3d(220%, 0, 0) skewX(-20deg); opacity: 0; }
+@keyframes floorRingPulse {
+  0%, 100% { opacity: 0.78; transform: translateX(-50%) scale(1); }
+  50% { opacity: 1; transform: translateX(-50%) scale(1.02); }
 }
 
 .allion-cinema-motion {
-  animation: allionCinemaPan 9.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: allionCinemaPan 9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
@@ -84,9 +68,28 @@
   will-change: transform, opacity;
 }
 
-.allion-light-sweep {
-  animation: cinemaLightSweep 2.6s ease-in-out 0.7s forwards;
+.allion-floor-ring {
+  animation: floorRingPulse 4.5s ease-in-out infinite;
   will-change: transform, opacity;
+}
+
+/* Custom sleek hairline range slider */
+input[type='range'].oem-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: #23262f;
+  outline: none;
+}
+input[type='range'].oem-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  cursor: pointer;
 }
 
 ::-webkit-scrollbar {

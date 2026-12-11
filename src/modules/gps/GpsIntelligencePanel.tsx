@@ -1,15 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowLeft,
   Compass,
   Fuel,
-  Gauge,
   MapPin,
   Navigation,
   RotateCcw,
   ShieldAlert,
   Timer,
-  X,
 } from 'lucide-react';
 import { useCarStore } from '../../core/store/useCarStore';
 import { CarHardware } from '../../core/native/carHardware';
@@ -29,21 +28,13 @@ export const GpsIntelligencePanel: React.FC = () => {
 
   const [tab, setTab] = useState<GpsTab>('LIVE');
   const [gpsMeta, setGpsMeta] = useState({
-    heading: 0,
-    altitude: 0,
-    accuracy: 0,
-    satsUsed: 0,
-    satsView: 0,
-    lat: null as number | null,
-    lng: null as number | null,
-    hasFix: false,
+    heading: 0, altitude: 0, accuracy: 0, satsUsed: 0, lat: null as number | null, lng: null as number | null, hasFix: false,
   });
 
   const [peakSpeed, setPeakSpeed] = useState<number>(() => Number(localStorage.getItem('allion_peak_speed') || '0'));
   const [gForce, setGForce] = useState(0);
   const prevRef = useRef({ v: 0, t: Date.now() });
 
-  // 0-60 / 0-100 Timer
   const [dragState, setDragState] = useState<'IDLE' | 'ARMED' | 'RUNNING' | 'DONE'>('IDLE');
   const [time60, setTime60] = useState<number | null>(null);
   const [time100, setTime100] = useState<number | null>(null);
@@ -53,11 +44,9 @@ export const GpsIntelligencePanel: React.FC = () => {
   });
   const dragStartRef = useRef(0);
 
-  // Fuel LKR
   const [fuelPrice, setFuelPrice] = useState<number>(() => Number(localStorage.getItem('allion_fuel_price') || '311'));
   const [kmPerL, setKmPerL] = useState<number>(() => Number(localStorage.getItem('allion_kml') || '12.5'));
 
-  // Parking Pin
   const [parkedPin, setParkedPin] = useState<{ lat: number; lng: number; time: string } | null>(() => {
     try {
       const s = localStorage.getItem('allion_parked_pin');
@@ -76,7 +65,6 @@ export const GpsIntelligencePanel: React.FC = () => {
         altitude: g.altitude || 0,
         accuracy: g.accuracy || 0,
         satsUsed: g.satellitesUsed || 0,
-        satsView: g.satellitesInView || 0,
         lat: g.lat ?? null,
         lng: g.lng ?? null,
         hasFix: Boolean(g.hasFix),
@@ -133,216 +121,222 @@ export const GpsIntelligencePanel: React.FC = () => {
     }
   };
 
-  const litersUsed = kmPerL > 0 ? tripDistance / kmPerL : 0;
-  const costLkr = Math.round(litersUsed * fuelPrice);
+  const costLkr = Math.round((kmPerL > 0 ? tripDistance / kmPerL : 0) * fuelPrice);
 
   return (
-    <div className="w-[430px] max-h-[545px] rounded-2xl bg-[#090e18]/95 border border-cyan-400/25 text-white flex flex-col overflow-hidden shadow-2xl">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <div className="flex items-center">
-          <Gauge size={16} className="text-cyan-400 mr-2" />
-          <span className="text-sm font-bold tracking-wide">GPS Intelligence & Performance</span>
+    <div className="w-full max-w-3xl mx-auto text-white space-y-5">
+      <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+        <div>
+          <h2 className="text-xl font-medium tracking-tight">GPS & Performance</h2>
+          <p className="text-xs text-white/45 mt-0.5">Live satellite telemetry, 0–100 drag timer & LKR trip computer</p>
         </div>
-        <button onClick={() => setActiveModule('HOME')} className="p-1.5 rounded-lg bg-white/10 text-slate-300 cursor-pointer">
-          <X size={15} />
+        <button
+          onClick={() => setActiveModule('HOME')}
+          className="flex items-center px-3.5 py-2 rounded-xl bg-[#181a21] text-xs font-medium text-white/80 cursor-pointer"
+        >
+          <ArrowLeft size={14} className="mr-1.5" /> Controls
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex px-3.5 py-2 border-b border-white/10 bg-black/30">
+      {/* Minimal Segmented Tabs */}
+      <div className="flex p-1 rounded-xl bg-[#13151b] border border-white/[0.06]">
         {([
-          ['LIVE', 'GPS & Pin', Compass],
+          ['LIVE', 'GPS & Parking', Compass],
           ['PERF', '0–100 & G-Force', Timer],
-          ['FUEL', 'Trip & LKR', Fuel],
+          ['FUEL', 'Trip & Fuel (LKR)', Fuel],
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`flex-1 flex items-center justify-center py-1.5 rounded-xl text-xs font-bold mr-1.5 last:mr-0 cursor-pointer ${
-              tab === id ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
+            className={`flex-1 flex items-center justify-center py-2 rounded-lg text-xs font-medium cursor-pointer ${
+              tab === id ? 'bg-[#252832] text-white' : 'text-white/50 hover:text-white/80'
             }`}
           >
-            <Icon size={13} className="mr-1.5" />
+            <Icon size={14} className="mr-1.5" />
             <span>{label}</span>
           </button>
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-        {tab === 'LIVE' && (
-          <>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 uppercase">Exact GPS Speed</div>
-                <div className="text-2xl font-mono font-bold text-cyan-300 mt-0.5">{speed.toFixed(1)} <span className="text-xs font-normal text-slate-400">km/h</span></div>
+      {tab === 'LIVE' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-4 gap-3">
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-[11px] text-white/45">Exact Speed</div>
+              <div className="text-2xl font-mono font-light mt-1">{speed.toFixed(1)}</div>
+              <div className="text-[10px] text-white/35">KM/H</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-[11px] text-white/45">Satellites</div>
+              <div className="text-2xl font-mono font-light mt-1">{gpsMeta.hasFix ? gpsMeta.satsUsed : '--'}</div>
+              <div className="text-[10px] text-white/35">{gpsMeta.hasFix ? `±${gpsMeta.accuracy}m` : 'Searching'}</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-[11px] text-white/45">Heading</div>
+              <div className="text-2xl font-mono font-light mt-1">{getCompassDir(gpsMeta.heading)}</div>
+              <div className="text-[10px] text-white/35">{gpsMeta.heading}°</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-[11px] text-white/45">Altitude</div>
+              <div className="text-2xl font-mono font-light mt-1">{gpsMeta.altitude}</div>
+              <div className="text-[10px] text-white/35">Meters</div>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06] flex items-center justify-between">
+            <div className="flex items-center">
+              <ShieldAlert size={16} className="text-white/60 mr-3" />
+              <div>
+                <div className="text-sm font-medium">Speed Limit Warning</div>
+                <div className="text-xs text-white/45">Alerts when exceeding {speedLimit} km/h</div>
               </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 uppercase">Satellites / Accuracy</div>
-                <div className="text-lg font-mono font-bold text-emerald-400 mt-1">
-                  {gpsMeta.hasFix ? `${gpsMeta.satsUsed} LOCKED • ±${gpsMeta.accuracy}m` : 'SEARCHING...'}
+            </div>
+            <div className="flex items-center">
+              {[50, 70, 80, 100, 120].map((lim) => (
+                <button
+                  key={lim}
+                  onClick={() => useCarStore.setState({ speedLimit: lim })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono ml-1.5 cursor-pointer ${
+                    speedLimit === lim ? 'bg-white text-black font-semibold' : 'bg-[#1f222b] text-white/70'
+                  }`}
+                >
+                  {lim}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06] flex items-center justify-between">
+            <div className="flex items-center">
+              <MapPin size={16} className="text-white/60 mr-3" />
+              <div>
+                <div className="text-sm font-medium">Offline Parking Pin</div>
+                <div className="text-xs text-white/45">
+                  {parkedPin ? `Saved ${parkedPin.time} • ${parkedPin.lat}, ${parkedPin.lng}` : 'No parked location saved'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 uppercase">Compass Heading</div>
-                <div className="text-xl font-mono font-bold text-white mt-0.5">{getCompassDir(gpsMeta.heading)} ({gpsMeta.heading}°)</div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 uppercase">Altitude</div>
-                <div className="text-xl font-mono font-bold text-sky-300 mt-0.5">{gpsMeta.altitude} m</div>
-              </div>
             </div>
-
-            {/* Smart Speed Limit Selector */}
-            <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-semibold flex items-center text-slate-200">
-                  <ShieldAlert size={13} className="text-amber-400 mr-1.5" /> Overspeed Alert Limit
-                </span>
-                <span className="font-mono text-amber-300 font-bold">{speedLimit} km/h</span>
-              </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[50, 70, 80, 100, 120].map((lim) => (
-                  <button
-                    key={lim}
-                    onClick={() => useCarStore.setState({ speedLimit: lim })}
-                    className={`py-1.5 rounded-lg font-mono font-bold cursor-pointer ${
-                      speedLimit === lim ? 'bg-red-500 text-white' : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    {lim}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Offline Parking Pin */}
-            <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold flex items-center"><MapPin size={13} className="text-cyan-400 mr-1.5" /> Parking Pin</span>
-                <button onClick={savePin} className="px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-bold cursor-pointer">
-                  Save Spot
-                </button>
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {parkedPin ? `Saved ${parkedPin.time} • ${parkedPin.lat}, ${parkedPin.lng}` : 'Tap Save Spot when parked'}
-              </div>
+            <div className="flex items-center">
+              <button onClick={savePin} className="px-4 py-2 rounded-xl bg-white text-black text-xs font-semibold cursor-pointer">
+                Save Pin
+              </button>
               {parkedPin && (
                 <button
-                  onClick={() => CarHardware.openGeoIntent(`geo:${parkedPin.lat},${parkedPin.lng}?q=${parkedPin.lat},${parkedPin.lng}(Parked+Allion+240)`)}
-                  className="w-full py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-semibold flex items-center justify-center cursor-pointer"
+                  onClick={() => CarHardware.openGeoIntent(`geo:${parkedPin.lat},${parkedPin.lng}?q=${parkedPin.lat},${parkedPin.lng}(Allion+240)`)}
+                  className="ml-2 px-3.5 py-2 rounded-xl bg-[#222530] text-white text-xs font-medium flex items-center cursor-pointer"
                 >
-                  <Navigation size={12} className="mr-1.5" /> Navigate Back to Car
+                  <Navigation size={13} className="mr-1.5" /> Route
                 </button>
               )}
             </div>
-          </>
-        )}
+          </div>
+        </div>
+      )}
 
-        {tab === 'PERF' && (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10 text-center">
-                <div className="text-[10px] text-slate-400">0–60 KM/H</div>
-                <div className="text-xl font-mono font-bold text-cyan-400 mt-1">{time60 !== null ? `${time60}s` : '--'}</div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10 text-center">
-                <div className="text-[10px] text-slate-400">0–100 KM/H</div>
-                <div className="text-xl font-mono font-bold text-amber-400 mt-1">{time100 !== null ? `${time100}s` : '--'}</div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10 text-center">
-                <div className="text-[10px] text-slate-400">BEST 0–100</div>
-                <div className="text-xl font-mono font-bold text-emerald-400 mt-1">{best100 !== null ? `${best100}s` : '--'}</div>
-              </div>
+      {tab === 'PERF' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="p-5 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">0–60 KM/H</div>
+              <div className="text-3xl font-mono font-light mt-1">{time60 !== null ? `${time60}s` : '--'}</div>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10">
-              <div className="flex justify-between mb-2">
-                <span className="font-semibold flex items-center"><Activity size={14} className="text-cyan-400 mr-1.5" /> Live Longitudinal G-Force</span>
-                <span className="font-mono font-bold text-cyan-300">{gForce} G</span>
-              </div>
-              <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-100 ${gForce >= 0 ? 'bg-emerald-400' : 'bg-red-500'}`}
-                  style={{ width: `${Math.min(100, Math.abs(gForce) * 85)}%` }}
-                />
-              </div>
+            <div className="p-5 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">0–100 KM/H</div>
+              <div className="text-3xl font-mono font-light mt-1">{time100 !== null ? `${time100}s` : '--'}</div>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-              <div>
-                <div className="font-bold">Timer: <span className="text-cyan-400">{dragState}</span></div>
-                <div className="text-[11px] text-slate-400">Stop at 0.0 km/h, Arm & Launch</div>
-              </div>
-              <button
-                onClick={() => { setTime60(null); setTime100(null); setDragState('ARMED'); }}
-                className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold cursor-pointer"
-              >
-                Arm Timer
-              </button>
+            <div className="p-5 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">Personal Best</div>
+              <div className="text-3xl font-mono font-light mt-1">{best100 !== null ? `${best100}s` : '--'}</div>
             </div>
-          </>
-        )}
+          </div>
 
-        {tab === 'FUEL' && (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400">TRIP DIST</div>
-                <div className="text-lg font-mono font-bold text-white mt-0.5">{tripDistance.toFixed(2)} km</div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400">PEAK SPEED</div>
-                <div className="text-lg font-mono font-bold text-amber-400 mt-0.5">{peakSpeed.toFixed(1)}</div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400">TRIP COST</div>
-                <div className="text-lg font-mono font-bold text-emerald-400 mt-0.5">Rs. {costLkr}</div>
-              </div>
+          <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+            <div className="flex justify-between text-xs mb-2.5">
+              <span className="text-white/70 flex items-center"><Activity size={14} className="mr-2" /> Longitudinal G-Force</span>
+              <span className="font-mono text-white">{gForce} G</span>
             </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 mb-1">Petrol Price (LKR / L)</div>
-                <input
-                  type="number"
-                  value={fuelPrice}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) || 0;
-                    setFuelPrice(v);
-                    localStorage.setItem('allion_fuel_price', String(v));
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/15 text-white font-mono"
-                />
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                <div className="text-[10px] text-slate-400 mb-1">Allion 240 Economy (km/L)</div>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={kmPerL}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) || 1;
-                    setKmPerL(v);
-                    localStorage.setItem('allion_kml', String(v));
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/15 text-white font-mono"
-                />
-              </div>
+            <div className="w-full h-1.5 bg-[#232630] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-white transition-all duration-100"
+                style={{ width: `${Math.min(100, Math.abs(gForce) * 85)}%` }}
+              />
             </div>
+          </div>
 
+          <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06] flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium">Drag Timer Status: {dragState}</div>
+              <div className="text-xs text-white/45">Stop at 0.0 km/h, arm timer, then launch</div>
+            </div>
             <button
-              onClick={() => {
-                useCarStore.setState({ tripDistance: 0 });
-                setPeakSpeed(0);
-                localStorage.setItem('allion_peak_speed', '0');
-              }}
-              className="w-full py-2 rounded-xl bg-white/10 text-slate-200 font-semibold flex items-center justify-center cursor-pointer"
+              onClick={() => { setTime60(null); setTime100(null); setDragState('ARMED'); }}
+              className="px-5 py-2.5 rounded-xl bg-white text-black text-xs font-semibold cursor-pointer"
             >
-              <RotateCcw size={13} className="mr-1.5" /> Reset Trip & Peak Speed
+              Arm Timer
             </button>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'FUEL' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">Trip Distance</div>
+              <div className="text-2xl font-mono font-light mt-1">{tripDistance.toFixed(2)} km</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">Peak Speed</div>
+              <div className="text-2xl font-mono font-light mt-1">{peakSpeed.toFixed(1)} km/h</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45">Estimated Cost</div>
+              <div className="text-2xl font-mono font-light mt-1">Rs. {costLkr}</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45 mb-2">Petrol Price (LKR / Liter)</div>
+              <input
+                type="number"
+                value={fuelPrice}
+                onChange={(e) => {
+                  const v = Number(e.target.value) || 0;
+                  setFuelPrice(v);
+                  localStorage.setItem('allion_fuel_price', String(v));
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-[#0c0d11] border border-white/[0.08] text-white font-mono text-sm outline-none"
+              />
+            </div>
+            <div className="p-4 rounded-2xl bg-[#13151b] border border-white/[0.06]">
+              <div className="text-xs text-white/45 mb-2">Allion 240 Economy (km / L)</div>
+              <input
+                type="number"
+                step="0.5"
+                value={kmPerL}
+                onChange={(e) => {
+                  const v = Number(e.target.value) || 1;
+                  setKmPerL(v);
+                  localStorage.setItem('allion_kml', String(v));
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-[#0c0d11] border border-white/[0.08] text-white font-mono text-sm outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              useCarStore.setState({ tripDistance: 0 });
+              setPeakSpeed(0);
+              localStorage.setItem('allion_peak_speed', '0');
+            }}
+            className="px-4 py-2.5 rounded-xl bg-[#181a21] text-white/80 text-xs font-medium flex items-center cursor-pointer"
+          >
+            <RotateCcw size={13} className="mr-2" /> Reset Trip & Peak Speed
+          </button>
+        </div>
+      )}
     </div>
   );
 };
