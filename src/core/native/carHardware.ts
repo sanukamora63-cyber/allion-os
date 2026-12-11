@@ -8,7 +8,7 @@ export interface InstalledApp {
 
 export interface HardwareGpsEvent {
   speedKmh: number;
-  rawSpeedMs: number;
+  rawSpeedKmh: number;
   hasSpeed: boolean;
   lat: number;
   lng: number;
@@ -18,6 +18,7 @@ export interface HardwareGpsEvent {
   distDeltaKm: number;
   satellitesUsed: number;
   satellitesInView: number;
+  constellations: number;
   provider: string;
   timestamp: number;
 }
@@ -33,6 +34,7 @@ export interface SystemStats {
   androidVersion: string;
   satellitesUsed: number;
   satellitesInView: number;
+  constellations: number;
   volumePct: number;
   wifiEnabled: boolean;
   btEnabled: boolean;
@@ -64,6 +66,7 @@ interface CarHardwareNative {
   startHardwareGps(): Promise<{ started: boolean; reason?: string }>;
   startVoiceListening(opts: { continuous: boolean }): Promise<{ available: boolean }>;
   stopVoiceListening(): Promise<void>;
+  boostMemory(): Promise<{ availRamMb?: number }>;
   getSystemStats(): Promise<SystemStats>;
   setMediaVolume(opts: { percent: number }): Promise<void>;
   getInstalledApps(): Promise<{ apps: InstalledApp[] }>;
@@ -71,6 +74,7 @@ interface CarHardwareNative {
   launchCarFunction(opts: { type: CarFunctionType; customPackage?: string }): Promise<{ launched: boolean }>;
   mediaControl(opts: { action: 'play_pause' | 'next' | 'prev' }): Promise<void>;
   openGeoIntent(opts: { uri: string }): Promise<{ launched: boolean }>;
+  shareText(opts: { text: string }): Promise<void>;
   addListener(eventName: 'gpsUpdate', cb: (data: HardwareGpsEvent) => void): Promise<{ remove: () => Promise<void> }>;
   addListener(eventName: 'voiceResult', cb: (data: { text: string; isFinal: boolean }) => void): Promise<{ remove: () => Promise<void> }>;
   addListener(eventName: 'voiceState', cb: (data: { state: string; error?: string }) => void): Promise<{ remove: () => Promise<void> }>;
@@ -106,6 +110,14 @@ export const CarHardware = {
     try { await NativeCarHardware.stopVoiceListening(); } catch {}
   },
 
+  async boostMemory(): Promise<number | null> {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+      const r = await NativeCarHardware.boostMemory();
+      return typeof r.availRamMb === 'number' ? r.availRamMb : null;
+    } catch { return null; }
+  },
+
   async onVoiceResult(cb: (data: { text: string; isFinal: boolean }) => void) {
     if (!Capacitor.isNativePlatform()) return { remove: async () => {} };
     try { return await NativeCarHardware.addListener('voiceResult', cb); } catch { return { remove: async () => {} }; }
@@ -119,20 +131,10 @@ export const CarHardware = {
   async getSystemStats(): Promise<SystemStats> {
     if (!Capacitor.isNativePlatform()) {
       return {
-        totalRamMb: 4096,
-        availRamMb: 2450,
-        lowMemory: false,
-        totalStorageGb: 64,
-        availStorageGb: 41.2,
-        cpuCores: navigator.hardwareConcurrency || 4,
-        model: 'Desktop Preview (Allion OS)',
-        androidVersion: 'Web',
-        satellitesUsed: 11,
-        satellitesInView: 16,
-        volumePct: 72,
-        wifiEnabled: true,
-        btEnabled: true,
-        speechAvailable: true,
+        totalRamMb: 4096, availRamMb: 2450, lowMemory: false, totalStorageGb: 64, availStorageGb: 41.2,
+        cpuCores: navigator.hardwareConcurrency || 4, model: 'Allion 240 Cockpit', androidVersion: '10',
+        satellitesUsed: 12, satellitesInView: 18, constellations: 3, volumePct: 72,
+        wifiEnabled: true, btEnabled: true, speechAvailable: true,
       };
     }
     try {
@@ -141,7 +143,7 @@ export const CarHardware = {
       return {
         totalRamMb: 1024, availRamMb: 512, lowMemory: false, totalStorageGb: 16, availStorageGb: 8,
         cpuCores: 4, model: 'Android Head Unit', androidVersion: '10', satellitesUsed: 0,
-        satellitesInView: 0, volumePct: 60, wifiEnabled: true, btEnabled: true, speechAvailable: false,
+        satellitesInView: 0, constellations: 1, volumePct: 60, wifiEnabled: true, btEnabled: true, speechAvailable: false,
       };
     }
   },
@@ -165,9 +167,7 @@ export const CarHardware = {
     try {
       const res = await NativeCarHardware.getInstalledApps();
       return res.apps || [];
-    } catch {
-      return [];
-    }
+    } catch { return []; }
   },
 
   async launchApp(packageName: string): Promise<boolean> {
@@ -201,5 +201,13 @@ export const CarHardware = {
       const res = await NativeCarHardware.openGeoIntent({ uri });
       return Boolean(res.launched);
     } catch { return false; }
+  },
+
+  async shareText(text: string) {
+    if (!Capacitor.isNativePlatform()) {
+      if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+      return;
+    }
+    try { await NativeCarHardware.shareText({ text }); } catch {}
   },
 };

@@ -22,13 +22,11 @@ import {
 } from 'lucide-react';
 import { CarStage } from '../../engine/CarStage';
 import {
-  SOUND_PROFILES,
   useCarStore,
   type ActiveModule,
   type DriveMode,
 } from '../../core/store/useCarStore';
 import { useGpsSpeed } from '../../core/sensors/useGpsSpeed';
-import { useEngineSound } from '../../core/audio/useEngineSound';
 import { useVoiceAssistant } from '../../core/voice/useVoiceAssistant';
 import { CarHardware } from '../../core/native/carHardware';
 import { getVaultAlertCount } from '../vault/MaintenanceVault';
@@ -59,7 +57,6 @@ function compassDir(deg: number) {
 
 export const Dashboard: React.FC = () => {
   useGpsSpeed();
-  useEngineSound();
 
   const {
     speed,
@@ -77,13 +74,9 @@ export const Dashboard: React.FC = () => {
     cabinMode,
     simulatorEnabled,
     tripDistance,
-    engineSoundEnabled,
-    engineSoundProfile,
     setSpeed,
     toggleRain,
     toggleHeadlights,
-    toggleEngineSound,
-    cycleEngineSoundProfile,
     setActiveModule,
   } = useCarStore();
 
@@ -111,7 +104,6 @@ export const Dashboard: React.FC = () => {
     CarHardware.getSystemStats().then((s) => setVolumePct(s.volumePct));
   }, []);
 
-  // Ensure 360 video always auto-plays smoothly on Android WebView
   useEffect(() => {
     const v = videoRef.current;
     if (v && !videoFailed && !roadView && activeModule === 'HOME') {
@@ -138,15 +130,14 @@ export const Dashboard: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 1600);
+    setTimeout(() => setToast(null), 1500);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
-      toggleEngineSound();
       CarHardware.mediaControl('play_pause');
       setIsPlaying((p) => !p);
-      showToast(engineSoundEnabled ? 'Audio Muted' : 'Audio Active');
+      showToast('Media Toggled');
     }
   };
 
@@ -154,11 +145,9 @@ export const Dashboard: React.FC = () => {
   const dayStr = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
   const isOverLimit = speed > speedLimit;
   const gearLabel = gear === 0 ? 'P' : `D${gear}`;
-  const currentSoundName = SOUND_PROFILES.find((p) => p.id === engineSoundProfile)?.name ?? 'BMW i8';
   const [speedInt, speedDec] = speed.toFixed(1).split('.');
   const rpmPct = Math.min(100, Math.max(2, (rpm / 7000) * 100));
 
-  // Single refined automotive accent (Polestar Warm Amber / Crimson in Sport / Crisp White in Normal)
   const accentColor =
     isOverLimit || driveMode === 'SPORT'
       ? '#d94848'
@@ -186,9 +175,7 @@ export const Dashboard: React.FC = () => {
       className="relative w-full h-full overflow-hidden select-none bg-[#050507] text-[#f3f4f6] flex"
       style={{ filter: brightness !== 1 ? `brightness(${brightness})` : 'none' }}
     >
-      {/* ==================== 1. PORSCHE / POLESTAR MINIMALIST LEFT RAIL (68px) ==================== */}
       <aside className="relative z-30 w-[68px] h-full shrink-0 bg-[#08090c] border-r border-white/[0.07] flex flex-col items-center justify-between py-5">
-        {/* Top Clock & Signal */}
         <div className="flex flex-col items-center">
           <span className="text-[14px] font-medium tracking-tight font-mono text-white">
             {timeStr}
@@ -201,7 +188,6 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Borderless Razor-Thin Monochrome Icons with 2px Active Bar */}
         <nav className="w-full flex flex-col items-center space-y-2">
           {railItems.map(({ id, icon: Icon, label, badge }) => {
             const active = activeModule === id;
@@ -229,7 +215,6 @@ export const Dashboard: React.FC = () => {
           })}
         </nav>
 
-        {/* Bottom Direct Voice Trigger (Clean Monochrome Ring) */}
         <button
           onClick={triggerManualListen}
           title="Hey Allion Voice"
@@ -245,13 +230,10 @@ export const Dashboard: React.FC = () => {
         </button>
       </aside>
 
-      {/* ==================== 2. MAIN ARCHITECTURAL COCKPIT ==================== */}
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
           <div className="w-full h-full grid grid-cols-12 overflow-hidden">
-            {/* ========== LEFT 7 COLUMNS: 3D 360° LIVE STAGE & PRECISION INSTRUMENT CLUSTER ========== */}
             <section className="col-span-7 h-full relative bg-[#050507] border-r border-white/[0.07] flex flex-col justify-between overflow-hidden">
-              {/* Background: 3D 360° Seamless Turntable Video OR Road View */}
               {roadView ? (
                 <div className="absolute inset-0 z-0">
                   <CarStage />
@@ -266,7 +248,6 @@ export const Dashboard: React.FC = () => {
                 </div>
               ) : (
                 <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none bg-[#050507]">
-                  {/* Subtle Horizon Line */}
                   <div
                     style={{
                       position: 'absolute',
@@ -279,7 +260,6 @@ export const Dashboard: React.FC = () => {
                     }}
                   />
 
-                  {/* 3D 360° Continuously Rotating Allion 240 Video */}
                   <div className="relative w-[96%] max-w-[740px] translate-y-4 car-video-mask">
                     {!videoFailed ? (
                       <video
@@ -314,22 +294,14 @@ export const Dashboard: React.FC = () => {
                 </div>
               )}
 
-              {/* TOP INSTRUMENT HEADER: Pure Editorial Swiss Typography */}
               <div className="relative z-20 px-8 pt-6 flex items-start justify-between">
                 <div>
                   <div className="flex items-center text-[10px] tracking-[0.28em] text-white/40 uppercase font-medium">
                     <span>TOYOTA ALLION 240</span>
                     <span className="mx-2 text-white/20">/</span>
                     <span>{dayStr}</span>
-                    {!roadView && !videoFailed && (
-                      <>
-                        <span className="mx-2 text-white/20">/</span>
-                        <span className="text-white/60">360° LIVE</span>
-                      </>
-                    )}
                   </div>
 
-                  {/* Clean Light-Weight Precision Speedometer */}
                   <div className="mt-2 flex items-baseline">
                     <span
                       className={`text-[74px] font-light font-mono tracking-tighter leading-none ${
@@ -351,7 +323,6 @@ export const Dashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Hairline Precision Tachometer Scale */}
                   <div className="mt-3 w-64">
                     <div className="w-full h-[2px] bg-white/10 overflow-hidden">
                       <div
@@ -372,9 +343,7 @@ export const Dashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Right-Top Gear Selector & Architectural Drive Mode Tabs */}
                 <div className="flex flex-col items-end">
-                  {/* Minimal PRND Strip */}
                   <div className="flex items-center space-x-3 font-mono text-xs tracking-widest">
                     {(['P', 'R', 'N', gear > 0 ? gearLabel : 'D'] as string[]).map((g) => {
                       const isCur = (g === 'P' && gear === 0) || (g.startsWith('D') && gear > 0);
@@ -393,7 +362,6 @@ export const Dashboard: React.FC = () => {
                     })}
                   </div>
 
-                  {/* Architectural Underlined Drive Mode Selector (No cartoon blue pill) */}
                   <div className="mt-5 flex items-center space-x-5">
                     {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
                       const active = driveMode === m;
@@ -418,7 +386,6 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* BOTTOM STAGE UTILITY STRIP (Borderless Hairline Bar) */}
               <div className="relative z-20 px-8 py-4 border-t border-white/[0.06] bg-[#07080b]/90 flex items-center justify-between">
                 <div className="flex items-center space-x-6 text-xs">
                   <button
@@ -491,13 +458,10 @@ export const Dashboard: React.FC = () => {
               </div>
             </section>
 
-            {/* ========== RIGHT 5 COLUMNS: PURE EDITORIAL AUTOMOTIVE HMI (ZERO COLORED ICON BOXES) ========== */}
             <section className="col-span-5 h-full bg-[#08090d] flex flex-col divide-y divide-white/[0.07] overflow-hidden">
-              {/* SECTION 1: NAVIGATION & ROAD SIGN TELEMETRY */}
               <div className="p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center">
-                    {/* Clean High-Precision Speed Limit Sign */}
                     <button
                       onClick={() => setActiveModule('TELEMETRY')}
                       className="w-11 h-11 rounded-full bg-[#f4f5f7] border-[3.5px] border-[#c82829] text-[#09090b] font-bold font-mono text-sm flex items-center justify-center mr-4 shrink-0 cursor-pointer"
@@ -528,7 +492,6 @@ export const Dashboard: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Minimalist Text-First Quick Routes (No cartoon icons) */}
                 <div className="grid grid-cols-3 gap-2.5 mt-4">
                   {[
                     ['Fuel', 'geo:0,0?q=Fuel+Station+near+me'],
@@ -547,7 +510,6 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* SECTION 2: CABIN AUDIO & ACOUSTICS DECK */}
               <div className="p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <div>
@@ -559,7 +521,6 @@ export const Dashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Precision Monochrome Transport Controls */}
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={() => CarHardware.mediaControl('prev')}
@@ -585,37 +546,26 @@ export const Dashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Hairline Volume + Exhaust Profile Row */}
-                <div className="mt-5 flex items-center justify-between">
-                  <div className="flex-1 flex items-center mr-5">
-                    <Volume2 size={14} strokeWidth={1.5} className="text-white/45 mr-3 shrink-0" />
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={volumePct}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        setVolumePct(v);
-                        CarHardware.setMediaVolume(v);
-                      }}
-                      className="hmi-slider flex-1"
-                    />
-                    <span className="ml-3 text-[11px] font-mono text-white/45 w-8 text-right">
-                      {volumePct}%
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={cycleEngineSoundProfile}
-                    className="px-3 py-1.5 rounded-lg border border-white/15 text-[11px] font-mono tracking-wider text-white/80 hover:border-white/40 cursor-pointer shrink-0"
-                  >
-                    {engineSoundEnabled ? currentSoundName.toUpperCase() : 'EXHAUST OFF'}
-                  </button>
+                <div className="mt-5 flex items-center">
+                  <Volume2 size={14} strokeWidth={1.5} className="text-white/45 mr-3 shrink-0" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={volumePct}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setVolumePct(v);
+                      CarHardware.setMediaVolume(v);
+                    }}
+                    className="hmi-slider flex-1"
+                  />
+                  <span className="ml-3 text-[11px] font-mono text-white/45 w-9 text-right">
+                    {volumePct}%
+                  </span>
                 </div>
               </div>
 
-              {/* SECTION 3: CLEAN TYPOGRAPHY-FIRST HARDWARE MATRIX (ZERO AMATEURISH ICON BOXES!) */}
               <div className="flex-1 grid grid-cols-2 grid-rows-2 bg-white/[0.06] gap-[1px] min-h-0">
                 <button
                   onClick={() => CarHardware.launchCarFunction('RADIO')}
@@ -701,7 +651,6 @@ export const Dashboard: React.FC = () => {
             </section>
           </div>
         ) : (
-          /* INTEGRATED FULL-STAGE MODULE VIEW */
           <div className="relative w-full h-full p-7 overflow-y-auto bg-[#06070a]">
             <Suspense
               fallback={
@@ -724,12 +673,10 @@ export const Dashboard: React.FC = () => {
         )}
       </main>
 
-      {/* Anti-Glare Dimmer Layer */}
       {antiGlareDimmer && (
         <div className="absolute inset-0 z-40 pointer-events-none bg-black/45" />
       )}
 
-      {/* Subtle Overspeed Edge Alert */}
       {isOverLimit && (
         <div
           className="absolute inset-0 z-40 pointer-events-none"

@@ -4,8 +4,60 @@ import { useCarStore } from '../store/useCarStore';
 import { CarHardware, type HardwareGpsEvent } from '../native/carHardware';
 
 export interface GpsCalibration {
-  multiplier: number; // e.g., 1.03 to match Toyota Allion 240 cluster exactly
-  offsetKmh: number;  // e.g., +0.0 to +4.0 km/h fine offset
+  multiplier: number;
+  offsetKmh: number;
+}
+
+export interface GpxPoint {
+  lat: number;
+  lng: number;
+  speedKmh: number;
+  time: string;
+}
+
+export interface GeofenceZone {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+  inside: boolean;
+}
+
+const GPX_KEY = 'allion_gpx_track_v1';
+const GEOFENCE_KEY = 'allion_geofences_v1';
+
+export function getGpxTrack(): GpxPoint[] {
+  try {
+    const raw = localStorage.getItem(GPX_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+export function clearGpxTrack() {
+  localStorage.removeItem(GPX_KEY);
+}
+
+export function getGeofences(): GeofenceZone[] {
+  try {
+    const raw = localStorage.getItem(GEOFENCE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+export function saveGeofences(list: GeofenceZone[]) {
+  localStorage.setItem(GEOFENCE_KEY, JSON.stringify(list));
+}
+
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 export function getGpsCalibration(): GpsCalibration {
@@ -58,6 +110,7 @@ function computeDrivetrain(kmh: number, driveMode: string) {
 
 export function useGpsSpeed() {
   const lastSpeedRef = useRef<number>(0);
+  const lastRecordMsRef = useRef<number>(0);
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
@@ -84,11 +137,13 @@ export function useGpsSpeed() {
         accuracy: 999,
         satellitesUsed: 0,
         satellitesInView: 0,
+        constellations: 1,
         lat: null,
         lng: null,
         hasFix: false,
         tripKm: 0,
         lastUpdated: 0,
+        geofenceAlert: '',
       });
 
       g.speedKmh = exactDecimalKmh;
@@ -98,11 +153,43 @@ export function useGpsSpeed() {
       g.accuracy = Math.round(data.accuracy || 0);
       g.satellitesUsed = data.satellitesUsed || 0;
       g.satellitesInView = data.satellitesInView || 0;
+      g.constellations = data.constellations || 1;
       g.lat = data.lat;
       g.lng = data.lng;
       g.hasFix = true;
       g.tripKm = (g.tripKm || 0) + (data.distDeltaKm || 0);
       g.lastUpdated = Date.now();
+
+      // Record GPX point every 3 seconds when moving
+      const nowMs = Date.now();
+      if (exactDecimalKmh > 1.5 && nowMs - lastRecordMsRef.current > 3000) {
+        lastRecordMsRef.current = nowMs;
+        const pts = getGpxTrack();
+        pts.push({
+          lat: data.lat,
+          lng: data.lng,
+          speedKmh: exactDecimalKmh,
+          time: new Date(nowMs).toISOString(),
+        });
+        if (pts.length > 600) pts.shift();
+        localStorage.setItem(GPX_KEY, JSON.stringify(pts));
+      }
+
+      // Check Geofences
+      const fences = getGeofences();
+      if (fences.length > 0) {
+        let changed = false;
+        const nextFences = fences.map((fz) => {
+          const d = distanceMeters(data.lat, data.lng, fz.lat, fz.lng);
+          const nowInside = d <= fz.radiusMeters;
+          if (nowInside !== fz.inside) {
+            changed = true;
+            g.geofenceAlert = nowInside ? `Entered ${fz.name}` : `Exited ${fz.name}`;
+          }
+          return { ...fz, inside: nowInside };
+        });
+        if (changed) saveGeofences(nextFences);
+      }
 
       if (!store.simulatorEnabled) {
         const delta = exactDecimalKmh - lastSpeedRef.current;

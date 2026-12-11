@@ -53,12 +53,31 @@ public class CarHardwarePlugin extends Plugin {
     private Location lastValidLocation = null;
     private int satellitesUsed = 0;
     private int satellitesInView = 0;
+    private int gnssConstellations = 1;
     private GnssStatus.Callback gnssCallback = null;
+
+    // 1D Kalman Filter state for smooth GPS speed without lag
+    private double kalmanEstimate = 0.0;
+    private double kalmanErrorCov = 1.0;
 
     private SpeechRecognizer speechRecognizer = null;
     private boolean continuousVoice = false;
-    private boolean isListening = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private double filterSpeedKalman(double measuredKmh) {
+        if (measuredKmh <= 0.05) {
+            kalmanEstimate = 0.0;
+            kalmanErrorCov = 0.5;
+            return 0.0;
+        }
+        double processNoiseQ = 0.25;
+        double measurementNoiseR = 0.65;
+        double predCov = kalmanErrorCov + processNoiseQ;
+        double kGain = predCov / (predCov + measurementNoiseR);
+        kalmanEstimate = kalmanEstimate + kGain * (measuredKmh - kalmanEstimate);
+        kalmanErrorCov = (1.0 - kGain) * predCov;
+        return Math.max(0.0, kalmanEstimate);
+    }
 
     private final LocationListener gpsListener = new LocationListener() {
         @Override
@@ -77,16 +96,18 @@ public class CarHardwarePlugin extends Plugin {
             speedMs = Math.max(0.0, (double) loc.getSpeed());
         } else if (lastValidLocation != null) {
             long dtMs = loc.getTime() - lastValidLocation.getTime();
-            if (dtMs > 250 && dtMs < 5000) {
+            if (dtMs > 200 && dtMs < 5000) {
                 float dist = loc.distanceTo(lastValidLocation);
-                if (dist > 0.8f && dist < 250f) {
+                if (dist > 0.7f && dist < 250f) {
                     speedMs = dist / (dtMs / 1000.0);
                 }
             }
         }
-        if (speedMs < 0.35) speedMs = 0.0; // Eliminate stationary GPS jitter (< 1.2 km/h)
+        if (speedMs < 0.35) speedMs = 0.0;
 
-        double speedKmh = speedMs * 3.6;
+        double rawKmh = speedMs * 3.6;
+        double smoothKmh = filterSpeedKalman(rawKmh);
+
         double distDeltaKm = 0.0;
         if (lastValidLocation != null && loc.getAccuracy() < 65f) {
             float d = loc.distanceTo(lastValidLocation);
@@ -97,8 +118,8 @@ public class CarHardwarePlugin extends Plugin {
         lastValidLocation = loc;
 
         JSObject ret = new JSObject();
-        ret.put("speedKmh", speedKmh);
-        ret.put("rawSpeedMs", speedMs);
+        ret.put("speedKmh", smoothKmh);
+        ret.put("rawSpeedKmh", rawKmh);
         ret.put("hasSpeed", loc.hasSpeed());
         ret.put("lat", loc.getLatitude());
         ret.put("lng", loc.getLongitude());
@@ -108,7 +129,8 @@ public class CarHardwarePlugin extends Plugin {
         ret.put("distDeltaKm", distDeltaKm);
         ret.put("satellitesUsed", satellitesUsed);
         ret.put("satellitesInView", satellitesInView);
-        ret.put("provider", loc.getProvider() != null ? loc.getProvider() : "gps");
+        ret.put("constellations", gnssConstellations);
+        ret.put("provider", loc.getProvider() != null ? loc.getProvider() : "gnss");
         ret.put("timestamp", loc.getTime());
         notifyListeners("gpsUpdate", ret);
     }
@@ -170,11 +192,15 @@ public class CarHardwarePlugin extends Plugin {
                             public void onSatelliteStatusChanged(GnssStatus status) {
                                 int total = status.getSatelliteCount();
                                 int used = 0;
+                                ArrayList<Integer> cTypes = new ArrayList<>();
                                 for (int i = 0; i < total; i++) {
                                     if (status.usedInFix(i)) used++;
+                                    int c = status.getConstellationType(i);
+                                    if (!cTypes.contains(c)) cTypes.add(c);
                                 }
                                 satellitesInView = total;
                                 satellitesUsed = used;
+                                gnssConstellations = Math.max(1, cTypes.size());
                             }
                         };
                         locationManager.registerGnssStatusCallback(gnssCallback);
@@ -193,7 +219,6 @@ public class CarHardwarePlugin extends Plugin {
         });
     }
 
-    // ==================== NATIVE ANDROID VOICE RECOGNIZER ("HEY ALLION") ====================
     private void emitVoiceState(String state, String error) {
         JSObject ev = new JSObject();
         ev.put("state", state);
@@ -211,16 +236,13 @@ public class CarHardwarePlugin extends Plugin {
     private void startRecognizerInternal() {
         Context ctx = getContext();
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            emitVoiceState("UNAVAILABLE", "Android Speech Recognition service not installed on head unit");
+            emitVoiceState("UNAVAILABLE", "Speech recognition unavailable");
             continuousVoice = false;
             return;
         }
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             emitVoiceState("NO_PERMISSION", "Microphone permission required");
-            if (getActivity() != null) {
-                ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.RECORD_AUDIO}, 9241);
-            }
             continuousVoice = false;
             return;
         }
@@ -234,20 +256,14 @@ public class CarHardwarePlugin extends Plugin {
             speechRecognizer.setRecognitionListener(new RecognitionListener() {
                 @Override
                 public void onReadyForSpeech(Bundle params) {
-                    isListening = true;
                     emitVoiceState(continuousVoice ? "STANDBY" : "LISTENING", null);
                 }
-                @Override public void onBeginningOfSpeech() {
-                    emitVoiceState("LISTENING", null);
-                }
+                @Override public void onBeginningOfSpeech() { emitVoiceState("LISTENING", null); }
                 @Override public void onRmsChanged(float rmsdB) {}
                 @Override public void onBufferReceived(byte[] buffer) {}
-                @Override public void onEndOfSpeech() {
-                    isListening = false;
-                }
+                @Override public void onEndOfSpeech() {}
                 @Override
                 public void onError(int error) {
-                    isListening = false;
                     if (continuousVoice) {
                         mainHandler.postDelayed(() -> {
                             if (continuousVoice) startRecognizerInternal();
@@ -258,7 +274,6 @@ public class CarHardwarePlugin extends Plugin {
                 }
                 @Override
                 public void onResults(Bundle results) {
-                    isListening = false;
                     ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (matches != null && !matches.isEmpty()) {
                         emitVoiceResult(matches.get(0), true);
@@ -288,7 +303,6 @@ public class CarHardwarePlugin extends Plugin {
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             speechRecognizer.startListening(intent);
         } catch (Exception e) {
-            isListening = false;
             emitVoiceState("IDLE", e.getMessage());
         }
     }
@@ -307,7 +321,6 @@ public class CarHardwarePlugin extends Plugin {
     public void stopVoiceListening(PluginCall call) {
         continuousVoice = false;
         mainHandler.post(() -> {
-            isListening = false;
             if (speechRecognizer != null) {
                 try {
                     speechRecognizer.cancel();
@@ -320,7 +333,26 @@ public class CarHardwarePlugin extends Plugin {
         call.resolve();
     }
 
-    // ==================== SYSTEM HARDWARE DETECTION ====================
+    @PluginMethod
+    public void boostMemory(PluginCall call) {
+        try {
+            System.gc();
+            Runtime.getRuntime().gc();
+            ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            long availMb = 0;
+            if (am != null) {
+                am.getMemoryInfo(mi);
+                availMb = Math.round(mi.availMem / (1024.0 * 1024.0));
+            }
+            JSObject ret = new JSObject();
+            ret.put("availRamMb", availMb);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.resolve();
+        }
+    }
+
     @PluginMethod
     public void getSystemStats(PluginCall call) {
         Context ctx = getContext();
@@ -335,16 +367,14 @@ public class CarHardwarePlugin extends Plugin {
                 ret.put("lowMemory", mi.lowMemory);
             }
             StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
-            long totalBytes = sf.getTotalBytes();
-            long availBytes = sf.getAvailableBytes();
-            ret.put("totalStorageGb", Math.round((totalBytes / (1024.0 * 1024.0 * 1024.0)) * 10.0) / 10.0);
-            ret.put("availStorageGb", Math.round((availBytes / (1024.0 * 1024.0 * 1024.0)) * 10.0) / 10.0);
-
+            ret.put("totalStorageGb", Math.round((sf.getTotalBytes() / (1024.0 * 1024.0 * 1024.0)) * 10.0) / 10.0);
+            ret.put("availStorageGb", Math.round((sf.getAvailableBytes() / (1024.0 * 1024.0 * 1024.0)) * 10.0) / 10.0);
             ret.put("cpuCores", Runtime.getRuntime().availableProcessors());
             ret.put("model", Build.MANUFACTURER + " " + Build.MODEL);
             ret.put("androidVersion", Build.VERSION.RELEASE);
             ret.put("satellitesUsed", satellitesUsed);
             ret.put("satellitesInView", satellitesInView);
+            ret.put("constellations", gnssConstellations);
 
             AudioManager audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
             if (audio != null) {
@@ -368,7 +398,6 @@ public class CarHardwarePlugin extends Plugin {
                 if (ba != null) btOn = ba.isEnabled();
             } catch (Exception ignored) {}
             ret.put("btEnabled", btOn);
-
             ret.put("speechAvailable", SpeechRecognizer.isRecognitionAvailable(ctx));
         } catch (Exception ignored) {}
         call.resolve(ret);
@@ -388,7 +417,6 @@ public class CarHardwarePlugin extends Plugin {
         call.resolve();
     }
 
-    // ==================== ALL INSTALLED APPS WITH REAL BASE64 ICONS ====================
     private String drawableToBase64(Drawable drawable) {
         if (drawable == null) return "";
         try {
@@ -616,5 +644,19 @@ public class CarHardwarePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("launched", ok);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        try {
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+            sendIntent.setType("text/plain");
+            Intent chooser = Intent.createChooser(sendIntent, "Share Allion GPS");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+        } catch (Exception ignored) {}
+        call.resolve();
     }
 }
