@@ -3,6 +3,16 @@ import React from 'react';
 export const OfficialAppLogo: React.FC<{ id: string; size?: number }> = ({ id, size = 40 }) => {
   const key = id.toLowerCase();
 
+    // Official Apple CarPlay Emblem
+  if (key.includes('carplay') || key.includes('zlink') || key.includes('tlink') || key.includes('autokit')) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+        <rect x="2" y="2" width="44" height="44" rx="11" fill="#0A84FF" />
+        <path d="M24 10C16.27 10 10 16.27 10 24C10 31.73 16.27 38 24 38C31.73 38 38 31.73 38 24" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" opacity="0.35" />
+        <polygon points="20,16.5 20,31.5 33,24" fill="#FFFFFF" />
+      </svg>
+    );
+  }
   // Official YouTube Logo
   if (key.includes('youtube.music') || key.includes('ytmusic') || key.includes('youtube music')) {
     return (

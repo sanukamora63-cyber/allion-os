@@ -267,7 +267,15 @@ export function useGpsSpeed() {
 
     bootHardwareGps();
 
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible' && Capacitor.isNativePlatform()) {
+        CarHardware.startHardwareGps();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisChange);
       if (listenerHandle) listenerHandle.remove().catch(() => {});
       if (retryTimer) window.clearInterval(retryTimer);
       if (webWatchId !== null && 'geolocation' in navigator) {

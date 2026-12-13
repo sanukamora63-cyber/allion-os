@@ -64,13 +64,13 @@ public class CarHardwarePlugin extends Plugin {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private double filterSpeedKalman(double measuredKmh) {
-        if (measuredKmh <= 0.05) {
+        if (measuredKmh <= 0.8) {
             kalmanEstimate = 0.0;
             kalmanErrorCov = 0.5;
             return 0.0;
         }
-        double processNoiseQ = 0.25;
-        double measurementNoiseR = 0.65;
+        double processNoiseQ = 0.28;
+        double measurementNoiseR = 0.60;
         double predCov = kalmanErrorCov + processNoiseQ;
         double kGain = predCov / (predCov + measurementNoiseR);
         kalmanEstimate = kalmanEstimate + kGain * (measuredKmh - kalmanEstimate);
@@ -537,7 +537,17 @@ public class CarHardwarePlugin extends Plugin {
         }
 
         if (!launched) {
-            if ("RADIO".equals(type)) {
+            if ("CARPLAY".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{
+                        "com.zjinnova.zlink", "com.zjinnova.tlink", "com.zjinnova.zlink5",
+                        "cn.manstep.phonemirrorBox", "com.suding.speedplay", "com.carletter.car",
+                        "com.carlink.car", "com.ts.carplay", "com.syu.carlink", "com.carbit.carlife",
+                        "gb.xxy.hr"
+                    },
+                    new String[]{"zlink", "tlink", "carplay", "carlink", "autokit", "speedplay", "phone link", "phonelink"}
+                );
+            } else if ("RADIO".equals(type)) {
                 launched = tryLaunchByKeywords(pm,
                     new String[]{
                         "com.syu.radio", "com.tw.radio", "com.microntek.radio", "com.qf.radio",

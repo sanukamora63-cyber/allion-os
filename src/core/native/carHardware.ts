@@ -42,6 +42,7 @@ export interface SystemStats {
 }
 
 export type CarFunctionType =
+  | 'CARPLAY'
   | 'RADIO'
   | 'BLUETOOTH'
   | 'EQUALIZER'
