@@ -90,14 +90,14 @@ const PanoramicClusterBackdrop: React.FC<{
   const rLabel = 256;
 
   // Left Wing: Speedometer (0 - 180 km/h) spanning -168deg -> -112deg
-  const spdStart = -168;
-  const spdEnd = -112;
+  const spdStart = -170;
+  const spdEnd = -122;
   const spdRatio = Math.max(0, Math.min(1, speed / 180));
   const spdActiveDeg = spdStart + spdRatio * (spdEnd - spdStart);
 
   // Right Wing: Tachometer (0 - 7000 RPM) spanning -12deg -> -68deg
-  const rpmStart = -12;
-  const rpmEnd = -68;
+  const rpmStart = -10;
+  const rpmEnd = -58;
   const rpmRatio = Math.max(0.03, Math.min(1, rpm / 7000));
   const rpmActiveDeg = rpmStart + rpmRatio * (rpmEnd - rpmStart);
 
@@ -222,13 +222,13 @@ const PanoramicClusterBackdrop: React.FC<{
 
         {/* Subtle Architectural Connecting Halo Behind Car Roof */}
         <path
-          d={arcPath(rOuter + 8, -168, -12, 1)}
+          d={arcPath(rOuter + 8, -170, -10, 1)}
           fill="none"
           stroke="url(#haloArchGrad)"
           strokeWidth="1.2"
         />
         <path
-          d={arcPath(rInner - 12, -168, -12, 1)}
+          d={arcPath(rInner - 12, -170, -10, 1)}
           fill="none"
           stroke="rgba(255,255,255,0.06)"
           strokeWidth="1"
@@ -266,9 +266,7 @@ const PanoramicClusterBackdrop: React.FC<{
         {rpmTicks}
 
         {/* Wing Captions */}
-        <text
-          x="132"
-          y="302"
+        <text x="128" y="338" textAnchor="middle"
           fill="rgba(255,255,255,0.45)"
           fontSize="10"
           fontWeight="600"
@@ -277,9 +275,7 @@ const PanoramicClusterBackdrop: React.FC<{
         >
           {speedUnit === 'MPH' ? 'MPH' : 'KM/H'}
         </text>
-        <text
-          x="592"
-          y="302"
+        <text x="632" y="338" textAnchor="middle"
           fill="rgba(255,255,255,0.45)"
           fontSize="10"
           fontWeight="600"
@@ -291,7 +287,7 @@ const PanoramicClusterBackdrop: React.FC<{
       </svg>
 
       {/* Center Precision Digital Readout Nested Cleanly Inside the Top Arch Above the Car Roof */}
-      <div className="absolute top-6 left-1/2 -translate-x-1/2 flex flex-col items-center">
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 flex flex-col items-center">
         <div
           className="flex items-baseline"
           style={{ textShadow: '0 6px 26px rgba(0,0,0,0.85)' }}
