@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  Bluetooth,
   Clock,
   CloudRain,
   Gauge,
@@ -12,12 +11,10 @@ import {
   Navigation,
   Pause,
   Play,
-  Radio,
   Settings,
   ShieldCheck,
   SkipBack,
   SkipForward,
-  Sliders,
   Volume1,
   Volume2,
   Wifi,
@@ -30,6 +27,7 @@ import {
 import { useGpsSpeed } from '../../core/sensors/useGpsSpeed';
 import { useVoiceAssistant } from '../../core/voice/useVoiceAssistant';
 import { CarHardware } from '../../core/native/carHardware';
+import { OfficialAppLogo } from '../../core/ui/OfficialAppLogos';
 import { getVaultAlertCount } from '../vault/MaintenanceVault';
 
 const GpsIntelligencePanel = lazy(() =>
@@ -56,7 +54,6 @@ function compassDir(deg: number) {
   return d[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 
-// Sculpted Curved Fine-Tick RPM Arc Gauge (Matches Luxury Mockup 1:1)
 const CurvedRpmArc: React.FC<{ rpm: number; accent: string }> = ({ rpm, accent }) => {
   const ratio = Math.max(0.03, Math.min(1, rpm / 7000));
   const totalTicks = 29;
@@ -101,7 +98,6 @@ const CurvedRpmArc: React.FC<{ rpm: number; accent: string }> = ({ rpm, accent }
     );
   });
 
-  // Glowing sweep arc path along rInner - 4
   const rArc = rInner - 5;
   const activeEndDeg = startDeg + ratio * (endDeg - startDeg);
   const pStart = {
@@ -244,12 +240,11 @@ export const Dashboard: React.FC = () => {
   return (
     <div
       onTouchStart={handleTouchStart}
-      className="relative w-full h-full overflow-hidden select-none bg-[#050609] text-[#f4f5f7] flex p-3.5"
+      className="relative w-full h-full overflow-hidden select-none bg-[#000000] text-[#f4f5f7] flex p-3.5"
       style={{ filter: brightness !== 1 ? `brightness(${brightness})` : 'none' }}
     >
       {/* ==================== 1. SLIM FLOATING DARK-GLASS VERTICAL DOCK (68px) ==================== */}
       <aside className="relative z-30 w-[68px] h-full shrink-0 lux-dock rounded-[22px] flex flex-col items-center justify-between py-4 mr-3.5">
-        {/* Top Time & Wi-Fi / Satellite Icons */}
         <div className="flex flex-col items-center">
           <span className="text-[14px] font-semibold tracking-tight font-mono text-white">
             {timeStr}
@@ -262,7 +257,6 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* 6 Ultra-Refined Monochrome Icons with Champagne-Gold Active Pill */}
         <nav className="flex flex-col items-center space-y-2">
           {dockItems.map(({ id, icon: Icon, label, badge }) => {
             const active = activeModule === id;
@@ -291,9 +285,17 @@ export const Dashboard: React.FC = () => {
               </button>
             );
           })}
+
+          {/* Direct 1-Tap Official YouTube Launcher */}
+          <button
+            onClick={() => CarHardware.launchCarFunction('YOUTUBE')}
+            title="YouTube"
+            className="w-11 h-11 rounded-2xl flex items-center justify-center bg-white/[0.04] hover:bg-white/[0.1] active:scale-95 transition-all cursor-pointer"
+          >
+            <OfficialAppLogo id="youtube" size={24} />
+          </button>
         </nav>
 
-        {/* Bottom Sculpted Circular Voice Mic Button */}
         <button
           onClick={triggerManualListen}
           title="Hey Allion Voice"
@@ -306,7 +308,7 @@ export const Dashboard: React.FC = () => {
                 ? accentHex
                 : 'linear-gradient(180deg, #252832 0%, #161820 100%)',
             border: `1px solid ${wakeWordEnabled || voiceState === 'LISTENING' ? accentHex : 'rgba(255,255,255,0.14)'}`,
-            color: voiceState === 'LISTENING' ? '#050609' : '#f4f5f7',
+            color: voiceState === 'LISTENING' ? '#000000' : '#f4f5f7',
           }}
         >
           <Mic size={18} strokeWidth={1.7} />
@@ -317,36 +319,62 @@ export const Dashboard: React.FC = () => {
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
           <div className="w-full h-full grid grid-cols-12 gap-4 overflow-hidden">
-            {/* ========== CENTER-LEFT (7 COLS): PANORAMIC SHOWROOM STAGE & CLUSTER ========== */}
-            <section className="col-span-7 h-full relative flex flex-col justify-between overflow-hidden rounded-[26px]">
-              {/* Atmospheric Showroom Lighting + Champagne Floor Reflection */}
-              <div
-                className="absolute inset-0 z-0 pointer-events-none"
-                style={{
-                  background:
-                    'radial-gradient(ellipse 65% 40% at 48% 8%, rgba(255,255,255,0.06) 0%, rgba(5,6,9,0) 68%), #050609',
-                }}
-              >
-                {/* Warm Champagne-Gold Floor Reflection Under Car */}
-                <div
+            {/* ========== CENTER-LEFT (7 COLS): 100% PURE BLACK FULL-BLEED CAR SHOWROOM ========== */}
+            <section className="col-span-7 h-full relative bg-[#000000] flex flex-col justify-between overflow-hidden rounded-[26px]">
+              {/* FULL-BLEED ALLION 240 IMAGE MELTING 100% INTO PURE #000000 (ZERO BOX EDGES) */}
+              <div className="absolute inset-0 z-0 pointer-events-none bg-[#000000]">
+                <img
+                  src="./car/allion-front.png"
+                  alt="Toyota Allion 240"
+                  decoding="sync"
+                  loading="eager"
+                  className="w-full h-full object-cover object-center block"
                   style={{
-                    position: 'absolute',
-                    left: '48%',
-                    bottom: '8%',
-                    transform: 'translateX(-50%)',
-                    width: '86%',
-                    height: '130px',
-                    borderRadius: '50%',
-                    background:
-                      'radial-gradient(ellipse at center, rgba(230,169,76,0.16) 0%, rgba(255,255,255,0.06) 35%, rgba(5,6,9,0) 72%)',
+                    transform: 'scale(1.06) translateY(6%)',
+                    filter: 'contrast(1.06) brightness(1.01)',
                   }}
                 />
+
+                {/* 4-Edge Seamless Pure-Black Blending Vignettes (Eliminates every seam) */}
+                <div
+                  style={{
+                    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+                    background:
+                      'linear-gradient(180deg, #000000 0%, rgba(0,0,0,0.72) 18%, rgba(0,0,0,0) 38%, rgba(0,0,0,0) 76%, rgba(0,0,0,0.85) 92%, #000000 100%)',
+                  }}
+                />
+                <div
+                  style={{
+                    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+                    background:
+                      'linear-gradient(90deg, #000000 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 86%, #000000 100%)',
+                  }}
+                />
+
+                {/* Subtle Headlight Glow when Lights Toggle is Active */}
+                {headlightsOn && (
+                  <>
+                    <div
+                      style={{
+                        position: 'absolute', left: '20.5%', top: '57%', width: '140px', height: '140px',
+                        transform: 'translate(-50%, -50%)', borderRadius: '50%',
+                        background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: 'absolute', left: '48.2%', top: '57.5%', width: '155px', height: '155px',
+                        transform: 'translate(-50%, -50%)', borderRadius: '50%',
+                        background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
+                      }}
+                    />
+                  </>
+                )}
               </div>
 
               {/* TOP-LEFT INSTRUMENT CLUSTER + TOP-RIGHT SEGMENTED DRIVE MODE PILL */}
               <div className="relative z-20 px-4 pt-2 flex items-start justify-between">
                 <div>
-                  {/* Razor-Sharp Decimal Speedometer */}
                   <div className="flex items-baseline">
                     <span
                       className={`text-[76px] font-light tracking-tight leading-none font-mono ${
@@ -361,7 +389,6 @@ export const Dashboard: React.FC = () => {
                     <span className="ml-2.5 text-sm font-normal text-white/50">km/h</span>
                   </div>
 
-                  {/* Curved Fine-Tick RPM Arc + RPM Readout + PRND Strip */}
                   <div className="mt-1 flex items-end">
                     <div className="flex flex-col items-center">
                       <CurvedRpmArc rpm={rpm} accent={accentHex} />
@@ -388,7 +415,6 @@ export const Dashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Top-Right Tactile Segmented Drive Mode Pill (ECO | NORMAL | SPORT) */}
                 <div className="flex items-center p-1 rounded-2xl lux-card">
                   {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
                     const active = driveMode === m;
@@ -416,45 +442,8 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CENTER HERO: SEAMLESS PEARL WHITE ALLION 240 STUDIO PHOTO (NO VIDEO, NO SPINNING WHEELS) */}
-              <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none -mt-3">
-                <div className="relative w-[94%] max-w-[700px] car-studio-mask">
-                  <img
-                    src="./car/allion-front.png"
-                    alt="Toyota Allion 240"
-                    decoding="sync"
-                    loading="eager"
-                    className="w-full h-auto block"
-                    style={{
-                      mixBlendMode: 'lighten',
-                      filter: 'contrast(1.05) brightness(1.02)',
-                    }}
-                  />
-
-                  {/* Subtle Headlight Glow when Lights Toggle is Active */}
-                  {headlightsOn && (
-                    <>
-                      <div
-                        style={{
-                          position: 'absolute', left: '20.5%', top: '53%', width: '130px', height: '130px',
-                          transform: 'translate(-50%, -50%)', borderRadius: '50%',
-                          background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
-                        }}
-                      />
-                      <div
-                        style={{
-                          position: 'absolute', left: '48.2%', top: '53.5%', width: '145px', height: '145px',
-                          transform: 'translate(-50%, -50%)', borderRadius: '50%',
-                          background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
-                        }}
-                      />
-                    </>
-                  )}
-                </div>
-              </div>
-
               {/* BOTTOM FLOATING SMOKED-GLASS CONTROL PILLS */}
-              <div className="relative z-20 pb-2 px-4 flex items-center justify-center">
+              <div className="relative z-20 pb-2.5 px-4 flex items-center justify-center">
                 <div className="flex items-center space-x-3">
                   <button
                     onClick={toggleHeadlights}
@@ -492,7 +481,6 @@ export const Dashboard: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Subtle Simulator Speed Slider (Only visible in Desktop Preview / SIM mode) */}
                 {simulatorEnabled && (
                   <div className="absolute right-3 bottom-3 flex items-center bg-[#12141b]/90 border border-white/10 rounded-full px-3 py-1.5">
                     <input
@@ -516,12 +504,11 @@ export const Dashboard: React.FC = () => {
 
             {/* ========== RIGHT SIDE (5 COLS): 3 LUXURY LAYERED TITANIUM CARDS ========== */}
             <section className="col-span-5 h-full flex flex-col space-y-3.5 overflow-hidden">
-              {/* CARD 1: DARK-MODE NAVIGATION MAP WITH GLOWING CHAMPAGNE ROUTE & ROAD SPEED SIGN */}
+              {/* CARD 1: DARK-MODE NAVIGATION MAP */}
               <div
                 onClick={() => CarHardware.launchCarFunction('MAPS')}
                 className="lux-card rounded-[24px] h-[34%] relative overflow-hidden cursor-pointer group"
               >
-                {/* Crisp Dark Charcoal Vector Road Network + Glowing Champagne-Gold Path */}
                 <svg
                   viewBox="0 0 420 210"
                   preserveAspectRatio="xMidYMid slice"
@@ -541,7 +528,6 @@ export const Dashboard: React.FC = () => {
                     </filter>
                   </defs>
                   <rect width="420" height="210" fill="url(#mapBg)" />
-                  {/* Subtle Dark City Blocks & Roads */}
                   <g stroke="#2a3240" strokeWidth="4" fill="none" opacity="0.85">
                     <path d="M-10 45 L140 60 L270 30 L430 55" />
                     <path d="M-10 115 L120 95 L235 128 L430 105" />
@@ -555,7 +541,6 @@ export const Dashboard: React.FC = () => {
                     <path d="M240 10 L290 210" />
                     <path d="M90 130 L340 70" />
                   </g>
-                  {/* Glowing Champagne-Gold Route Line */}
                   <path
                     d="M 215 162 C 215 118, 282 108, 286 72 C 289 45, 338 25, 365 -5"
                     fill="none"
@@ -572,20 +557,17 @@ export const Dashboard: React.FC = () => {
                     strokeWidth="2.6"
                     strokeLinecap="round"
                   />
-                  {/* Navigation Cursor Triangle */}
                   <circle cx="215" cy="156" r="16" fill="rgba(230,169,76,0.22)" />
                   <polygon points="215,143 226,164 215,159 204,164" fill="#ffffff" stroke="#E6A94C" strokeWidth="1.5" />
                 </svg>
 
-                {/* Top-Left Floating Navigation Pill */}
-                <div className="absolute top-3.5 left-3.5 px-3.5 py-2 rounded-xl bg-[#101319]/90 border border-white/15 flex items-center">
-                  <Navigation size={14} className="text-[#E6A94C] mr-2 shrink-0" />
+                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 rounded-xl bg-[#101319]/90 border border-white/15 flex items-center">
+                  <span className="mr-2"><OfficialAppLogo id="maps" size={18} /></span>
                   <span className="text-xs font-medium text-white">
-                    {tripDistance > 0.1 ? `Trip ${tripDistance.toFixed(1)} km • Kandy` : 'Tap to Navigate • Kandy'}
+                    {tripDistance > 0.1 ? `Trip ${tripDistance.toFixed(1)} km • Kandy` : 'Google Maps • Kandy'}
                   </span>
                 </div>
 
-                {/* Top-Right Authentic White & Red Road Speed Limit Sign */}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -597,51 +579,67 @@ export const Dashboard: React.FC = () => {
                   {speedLimit}
                 </button>
 
-                {/* Bottom-Center Live Compass Heading Pill */}
                 <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-lg bg-[#0d1016]/90 border border-white/15 text-[11px] font-mono text-white/85 whitespace-nowrap">
                   {compassDir(gpsStatus.heading)} {gpsStatus.heading}° • {gpsStatus.alt}m
                 </div>
               </div>
 
-              {/* CARD 2: FLAGSHIP BLUETOOTH AUDIO DECK WITH ANIMATED EQUALIZER BARS */}
+              {/* CARD 2: FLAGSHIP BLUETOOTH AUDIO DECK */}
               <div className="lux-card rounded-[24px] p-4 flex flex-col justify-between h-[33%]">
-                <div className="flex items-center">
-                  {/* Moody Automotive Album Cover Art */}
-                  <div
-                    className="w-14 h-14 rounded-xl shrink-0 mr-4 border border-white/10 relative overflow-hidden flex items-center justify-center"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 35% 30%, rgba(230,169,76,0.38) 0%, #1b222e 55%, #0c0e13 100%)',
-                    }}
-                  >
-                    <div className="w-6 h-6 rounded-full border border-white/30 flex items-center justify-center">
-                      <div className="w-2 h-2 rounded-full bg-[#E6A94C]" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center min-w-0">
+                    <div
+                      className="w-14 h-14 rounded-xl shrink-0 mr-3.5 border border-white/10 relative overflow-hidden flex items-center justify-center"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 35% 30%, rgba(230,169,76,0.38) 0%, #1b222e 55%, #0c0e13 100%)',
+                      }}
+                    >
+                      <div className="w-6 h-6 rounded-full border border-white/30 flex items-center justify-center">
+                        <div className="w-2 h-2 rounded-full bg-[#E6A94C]" />
+                      </div>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-white/50">Bluetooth Audio</div>
+                      <div className="text-lg font-medium tracking-tight text-white truncate">
+                        Allion Stage
+                      </div>
+                      <div className="flex items-end space-x-1 h-3.5 mt-1">
+                        {eqHeights.map((h, i) => (
+                          <div
+                            key={i}
+                            className={isPlaying ? 'w-[2px] rounded-full eq-bar' : 'w-[2px] rounded-full'}
+                            style={{
+                              height: isPlaying ? `${h}%` : '22%',
+                              backgroundColor: i < 10 ? '#E6A94C' : 'rgba(255,255,255,0.22)',
+                              animationDelay: `${(i % 5) * 0.14}s`,
+                            }}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] text-white/50">Bluetooth Audio</div>
-                    <div className="text-lg font-medium tracking-tight text-white truncate">
-                      Allion Stage
-                    </div>
-                    {/* Delicate Champagne-Gold Equalizer Micro-Bars */}
-                    <div className="flex items-end space-x-1 h-3.5 mt-1">
-                      {eqHeights.map((h, i) => (
-                        <div
-                          key={i}
-                          className={isPlaying ? 'w-[2px] rounded-full eq-bar' : 'w-[2px] rounded-full'}
-                          style={{
-                            height: isPlaying ? `${h}%` : '22%',
-                            backgroundColor: i < 10 ? '#E6A94C' : 'rgba(255,255,255,0.22)',
-                            animationDelay: `${(i % 5) * 0.14}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
+                  {/* Quick Official Media App Launchers (YouTube & Spotify) */}
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <button
+                      onClick={() => CarHardware.launchCarFunction('YOUTUBE')}
+                      title="Open YouTube"
+                      className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] active:scale-95 cursor-pointer"
+                    >
+                      <OfficialAppLogo id="youtube" size={24} />
+                    </button>
+                    <button
+                      onClick={() => CarHardware.launchCarFunction('SPOTIFY')}
+                      title="Open Spotify"
+                      className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] active:scale-95 cursor-pointer"
+                    >
+                      <OfficialAppLogo id="spotify" size={24} />
+                    </button>
                   </div>
                 </div>
 
-                {/* Sculpted White Circular Play/Pause + Prev/Next */}
                 <div className="flex items-center justify-center space-x-7 my-1">
                   <button
                     onClick={() => CarHardware.mediaControl('prev')}
@@ -666,7 +664,6 @@ export const Dashboard: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Illuminated Champagne-Gold Volume Slider */}
                 <div className="flex items-center">
                   <Volume1 size={14} className="text-white/45 mr-2.5 shrink-0" />
                   <input
@@ -688,13 +685,13 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CARD 3: 2×2 SCULPTED MATTE-TITANIUM HARDWARE TILES */}
+              {/* CARD 3: 2×2 SCULPTED MATTE-TITANIUM HARDWARE TILES WITH OFFICIAL LOGOS */}
               <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-3 min-h-0">
                 <button
                   onClick={() => CarHardware.launchCarFunction('RADIO')}
                   className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left cursor-pointer"
                 >
-                  <Radio size={20} strokeWidth={1.6} className="text-white/70 mr-3.5 shrink-0" />
+                  <span className="mr-3.5 shrink-0"><OfficialAppLogo id="radio" size={32} /></span>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-white truncate">FM Radio</div>
                     <div className="text-[11px] text-white/45 truncate">Head Unit Tuner</div>
@@ -705,7 +702,7 @@ export const Dashboard: React.FC = () => {
                   onClick={() => CarHardware.launchCarFunction('BLUETOOTH')}
                   className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left cursor-pointer"
                 >
-                  <Bluetooth size={20} strokeWidth={1.6} className="text-white/70 mr-3.5 shrink-0" />
+                  <span className="mr-3.5 shrink-0"><OfficialAppLogo id="bluetooth" size={32} /></span>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-white truncate">Bluetooth</div>
                     <div className="text-[11px] text-white/45 truncate">Hands-Free Calls</div>
@@ -716,7 +713,7 @@ export const Dashboard: React.FC = () => {
                   onClick={() => CarHardware.launchCarFunction('EQUALIZER')}
                   className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left cursor-pointer"
                 >
-                  <Sliders size={20} strokeWidth={1.6} className="text-[#E6A94C]/85 mr-3.5 shrink-0" />
+                  <span className="mr-3.5 shrink-0"><OfficialAppLogo id="equalizer" size={32} /></span>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-white truncate">DSP EQ</div>
                     <div className="text-[11px] text-white/45 truncate">Cabin Sound Stage</div>
@@ -747,7 +744,9 @@ export const Dashboard: React.FC = () => {
                           : 'none',
                     }}
                   />
-                  <Mic size={20} strokeWidth={1.6} className="text-[#E6A94C]/90 mr-3.5 shrink-0" />
+                  <div className="w-8 h-8 rounded-xl bg-[#E6A94C]/15 border border-[#E6A94C]/35 flex items-center justify-center mr-3.5 shrink-0">
+                    <Mic size={17} strokeWidth={1.8} className="text-[#E6A94C]" />
+                  </div>
                   <div className="min-w-0 pr-3">
                     <div className="text-sm font-medium text-white truncate">Hey Allion</div>
                     <div className="text-[11px] text-white/45 truncate">
@@ -759,7 +758,6 @@ export const Dashboard: React.FC = () => {
             </section>
           </div>
         ) : (
-          /* INTEGRATED FULL-STAGE SUB-MODULES */
           <div className="relative w-full h-full p-6 overflow-y-auto lux-card rounded-[26px]">
             <Suspense
               fallback={
@@ -782,7 +780,6 @@ export const Dashboard: React.FC = () => {
         )}
       </main>
 
-      {/* Always-On Minimal Standby Clock */}
       {standbyClock && (
         <div
           onClick={() => setStandbyClock(false)}
@@ -797,12 +794,10 @@ export const Dashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Anti-Glare Dimmer Layer */}
       {antiGlareDimmer && (
         <div className="absolute inset-0 z-40 pointer-events-none bg-black/45" />
       )}
 
-      {/* Overspeed Subtle Edge Alert */}
       {isOverLimit && (
         <div
           className="absolute inset-0 z-40 pointer-events-none"

@@ -41,7 +41,18 @@ export interface SystemStats {
   speechAvailable: boolean;
 }
 
-export type CarFunctionType = 'RADIO' | 'BLUETOOTH' | 'EQUALIZER' | 'SETTINGS' | 'MAPS' | 'YOUTUBE' | 'SPOTIFY';
+export type CarFunctionType =
+  | 'RADIO'
+  | 'BLUETOOTH'
+  | 'EQUALIZER'
+  | 'SETTINGS'
+  | 'MAPS'
+  | 'YOUTUBE'
+  | 'YTMUSIC'
+  | 'SPOTIFY'
+  | 'WAZE'
+  | 'CHROME'
+  | 'WHATSAPP';
 
 const BIND_STORAGE_KEY = 'allion_custom_app_binds_v1';
 
@@ -156,12 +167,17 @@ export const CarHardware = {
   async getInstalledApps(): Promise<InstalledApp[]> {
     if (!Capacitor.isNativePlatform()) {
       return [
+        { name: 'YouTube', packageName: 'com.google.android.youtube' },
+        { name: 'Google Maps', packageName: 'com.google.android.apps.maps' },
+        { name: 'Spotify', packageName: 'com.spotify.music' },
+        { name: 'YouTube Music', packageName: 'com.google.android.apps.youtube.music' },
+        { name: 'Waze', packageName: 'com.waze' },
+        { name: 'Chrome', packageName: 'com.android.chrome' },
+        { name: 'WhatsApp', packageName: 'com.whatsapp' },
         { name: 'FM Radio', packageName: 'com.car.radio' },
         { name: 'Bluetooth Phone', packageName: 'com.car.bt' },
         { name: 'DSP Equalizer', packageName: 'com.car.eq' },
-        { name: 'Google Maps', packageName: 'com.google.android.apps.maps' },
-        { name: 'YouTube', packageName: 'com.google.android.youtube' },
-        { name: 'Spotify', packageName: 'com.spotify.music' },
+        { name: 'Android Settings', packageName: 'com.android.settings' },
       ];
     }
     try {

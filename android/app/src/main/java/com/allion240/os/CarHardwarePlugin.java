@@ -56,7 +56,6 @@ public class CarHardwarePlugin extends Plugin {
     private int gnssConstellations = 1;
     private GnssStatus.Callback gnssCallback = null;
 
-    // 1D Kalman Filter state for smooth GPS speed without lag
     private double kalmanEstimate = 0.0;
     private double kalmanErrorCov = 1.0;
 
@@ -420,12 +419,12 @@ public class CarHardwarePlugin extends Plugin {
     private String drawableToBase64(Drawable drawable) {
         if (drawable == null) return "";
         try {
-            Bitmap bmp = Bitmap.createBitmap(44, 44, Bitmap.Config.ARGB_8888);
+            Bitmap bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bmp);
             drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
             drawable.draw(canvas);
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.PNG, 80, baos);
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
             bmp.recycle();
             return "data:image/png;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
         } catch (Exception e) {
@@ -454,10 +453,15 @@ public class CarHardwarePlugin extends Plugin {
                 for (ResolveInfo ri : apps) {
                     String pkg = ri.activityInfo.packageName;
                     if (pkg.equals(selfPkg)) continue;
+                    Drawable iconDrawable = null;
+                    try {
+                        iconDrawable = ri.loadIcon(pm);
+                        if (iconDrawable == null) iconDrawable = pm.getApplicationIcon(pkg);
+                    } catch (Exception ignored) {}
                     JSObject item = new JSObject();
                     item.put("name", ri.loadLabel(pm).toString());
                     item.put("packageName", pkg);
-                    item.put("icon", drawableToBase64(ri.loadIcon(pm)));
+                    item.put("icon", drawableToBase64(iconDrawable));
                     arr.put(item);
                 }
                 JSObject ret = new JSObject();
@@ -599,13 +603,33 @@ public class CarHardwarePlugin extends Plugin {
                 );
             } else if ("YOUTUBE".equals(type)) {
                 launched = tryLaunchByKeywords(pm,
-                    new String[]{"com.google.android.youtube", "com.vanced.android.youtube", "app.revanced.android.youtube"},
+                    new String[]{"com.google.android.youtube", "com.vanced.android.youtube", "app.revanced.android.youtube", "com.google.android.youtube.tv"},
                     new String[]{"youtube"}
+                );
+            } else if ("YTMUSIC".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.google.android.apps.youtube.music"},
+                    new String[]{"yt music", "youtube music"}
                 );
             } else if ("SPOTIFY".equals(type)) {
                 launched = tryLaunchByKeywords(pm,
-                    new String[]{"com.spotify.music", "com.google.android.apps.youtube.music", "com.syu.music", "com.tw.music"},
+                    new String[]{"com.spotify.music", "com.spotify.lite", "com.syu.music", "com.tw.music"},
                     new String[]{"spotify", "music", "player"}
+                );
+            } else if ("WAZE".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.waze"},
+                    new String[]{"waze"}
+                );
+            } else if ("CHROME".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.android.chrome", "org.chromium.chrome"},
+                    new String[]{"chrome", "browser"}
+                );
+            } else if ("WHATSAPP".equals(type)) {
+                launched = tryLaunchByKeywords(pm,
+                    new String[]{"com.whatsapp", "com.whatsapp.w4b"},
+                    new String[]{"whatsapp"}
                 );
             }
         }
