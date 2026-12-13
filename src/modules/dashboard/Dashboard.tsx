@@ -84,8 +84,8 @@ const CurvedRpmArc: React.FC<{ rpm: number; accent: string }> = ({ rpm, accent }
         ? '#FF453A'
         : accent
       : isRed
-      ? 'rgba(255,69,58,0.32)'
-      : 'rgba(255,255,255,0.25)';
+      ? 'rgba(255,69,58,0.38)'
+      : 'rgba(255,255,255,0.32)';
     return (
       <line
         key={i}
@@ -169,6 +169,7 @@ export const Dashboard: React.FC = () => {
   } = useVoiceAssistant();
 
   const [prefs, setPrefs] = useState<ApplePrefs>(() => getApplePrefs());
+  const [bgImgError, setBgImgError] = useState(false);
   const [now, setNow] = useState(new Date());
   const [isPlaying, setIsPlaying] = useState(true);
   const [volumePct, setVolumePct] = useState(72);
@@ -238,6 +239,7 @@ export const Dashboard: React.FC = () => {
   ];
 
   const eqHeights = [35, 70, 48, 92, 60, 82, 42, 95, 58, 76, 40, 64, 30, 50, 26, 38];
+  const useShowroomPhoto = prefs.studioTone === 'SHOWROOM_PHOTO' && !bgImgError;
 
   return (
     <div
@@ -286,6 +288,7 @@ export const Dashboard: React.FC = () => {
             );
           })}
 
+          {/* Official Apple CarPlay Launcher */}
           <button
             onClick={async () => {
               const ok = await CarHardware.launchCarFunction('CARPLAY');
@@ -321,59 +324,71 @@ export const Dashboard: React.FC = () => {
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
           <div className="w-full h-full grid grid-cols-12 gap-4 overflow-hidden">
-            {/* ========== CENTER-LEFT (7 COLS): PLANTED LUXURY SHOWROOM STAGE ========== */}
+            {/* ========== CENTER-LEFT (7 COLS): LUXURY ARCHITECTURAL SHOWROOM STAGE ========== */}
             <section
-              className="col-span-7 h-full relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-white/[0.09]"
+              className="col-span-7 h-full relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-white/[0.1]"
               style={{ background: getStudioBackgroundCss(prefs.studioTone) }}
             >
-              {/* Architectural Studio Wall + Polished Showroom Floor Plane */}
+              {/* Luxury Showroom Architectural Background Photo OR Studio Gradient */}
               <div className="absolute inset-0 z-0 pointer-events-none">
-                {/* Ceiling Softbox Reflection */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '-6%',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    width: '82%',
-                    height: '44%',
-                    background:
-                      'radial-gradient(ellipse at 50% 18%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 70%)',
-                  }}
-                />
-                {/* Showroom Floor Plane starting at 58% so car sits ON the floor */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '58%',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    background:
-                      'linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(200,212,230,0.04) 26%, rgba(10,12,18,0.52) 100%)',
-                    borderTop: '1px solid rgba(255,255,255,0.1)',
-                  }}
-                />
-                {/* Soft Showroom Floor Spotlight Pool Under Car */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: '49%',
-                    bottom: '6%',
-                    transform: 'translateX(-50%)',
-                    width: '92%',
-                    height: '150px',
-                    borderRadius: '50%',
-                    background:
-                      'radial-gradient(ellipse at center, rgba(220,230,245,0.2) 0%, rgba(160,175,200,0.08) 46%, rgba(0,0,0,0) 76%)',
-                  }}
-                />
+                {useShowroomPhoto ? (
+                  <>
+                    <img
+                      src="./car/showroom-bg.jpg"
+                      alt="Luxury Showroom"
+                      decoding="sync"
+                      loading="eager"
+                      onError={() => setBgImgError(true)}
+                      className="w-full h-full object-cover object-center block"
+                      style={{ filter: 'brightness(0.84) contrast(1.06)' }}
+                    />
+                    {/* Top readability vignette so white Speedometer & RPM Arc pop over ceiling light */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        background:
+                          'linear-gradient(180deg, rgba(8,10,14,0.82) 0%, rgba(8,10,14,0.42) 28%, rgba(8,10,14,0.06) 54%, rgba(8,10,14,0.18) 82%, rgba(6,8,12,0.72) 100%)',
+                      }}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '-6%',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        width: '82%',
+                        height: '44%',
+                        background:
+                          'radial-gradient(ellipse at 50% 18%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 70%)',
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '58%',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        background:
+                          'linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(200,212,230,0.04) 26%, rgba(10,12,18,0.52) 100%)',
+                        borderTop: '1px solid rgba(255,255,255,0.1)',
+                      }}
+                    />
+                  </>
+                )}
               </div>
 
               {/* TOP-LEFT APPLE INSTRUMENT CLUSTER + TOP-RIGHT SEGMENTED PILL */}
               <div className="relative z-20 px-5 pt-4 flex items-start justify-between">
                 <div>
-                  <div className="flex items-baseline">
+                  <div className="flex items-baseline" style={{ textShadow: '0 4px 18px rgba(0,0,0,0.65)' }}>
                     <span
                       className={`text-[74px] font-light tracking-tight leading-none tabular-nums ${
                         isOverLimit ? 'text-[#FF453A]' : 'text-white'
@@ -381,10 +396,10 @@ export const Dashboard: React.FC = () => {
                     >
                       {speedInt}
                     </span>
-                    <span className="text-4xl font-light tabular-nums text-white/80 leading-none">
+                    <span className="text-4xl font-light tabular-nums text-white/85 leading-none">
                       .{speedDec}
                     </span>
-                    <span className="ml-2.5 text-sm font-medium text-white/55">
+                    <span className="ml-2.5 text-sm font-medium text-white/65">
                       {prefs.speedUnit === 'MPH' ? 'mph' : 'km/h'}
                     </span>
                   </div>
@@ -394,7 +409,7 @@ export const Dashboard: React.FC = () => {
                       <CurvedRpmArc rpm={rpm} accent={accentHex} />
                       <div className="-mt-4 text-xs font-medium tabular-nums text-white/90">
                         {Math.round(rpm).toLocaleString()}{' '}
-                        <span className="text-white/50 text-[11px]">RPM</span>
+                        <span className="text-white/55 text-[11px]">RPM</span>
                       </div>
                     </div>
 
@@ -404,7 +419,7 @@ export const Dashboard: React.FC = () => {
                         return (
                           <span
                             key={g}
-                            className={isCur ? 'font-bold' : 'text-white/35'}
+                            className={isCur ? 'font-bold' : 'text-white/40'}
                             style={isCur ? { color: accentHex } : undefined}
                           >
                             {g}
@@ -415,7 +430,7 @@ export const Dashboard: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center p-1 rounded-[14px] bg-[#1C1C1E]/90 border border-white/10">
+                <div className="flex items-center p-1 rounded-[14px] bg-[#1C1C1E]/90 border border-white/15">
                   {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
                     const active = driveMode === m;
                     return (
@@ -426,7 +441,7 @@ export const Dashboard: React.FC = () => {
                         style={
                           active
                             ? { backgroundColor: accentHex, color: prefs.accent === 'WHITE' ? '#000' : '#FFF' }
-                            : { color: 'rgba(255,255,255,0.55)' }
+                            : { color: 'rgba(255,255,255,0.6)' }
                         }
                       >
                         {m}
@@ -436,10 +451,10 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CENTER HERO: LOWER, PLANTED ALLION 240 WITH PERSPECTIVE-MATCHED DUAL FLOOR SHADOWS */}
+              {/* CENTER HERO: PLANTED TRANSPARENT ALLION 240 ON SHOWROOM CONCRETE FLOOR */}
               <div className="relative z-10 flex-1 flex items-end justify-center pointer-events-none">
-                <div className="relative w-[98%] max-w-[750px] translate-y-6">
-                  {/* Layer 1: Wide Soft Showroom Ambient Shadow (Angled -6deg to match 3/4 wheelbase) */}
+                <div className="relative w-[96%] max-w-[740px] translate-y-6">
+                  {/* Layer 1: Wide Soft Showroom Ambient Shadow (-6deg to match 3/4 stance) */}
                   <div
                     style={{
                       position: 'absolute',
@@ -450,7 +465,7 @@ export const Dashboard: React.FC = () => {
                       height: '46px',
                       borderRadius: '50%',
                       background:
-                        'radial-gradient(ellipse at center, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.48) 50%, rgba(0,0,0,0) 78%)',
+                        'radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.52) 50%, rgba(0,0,0,0) 78%)',
                     }}
                   />
                   {/* Layer 2: Deep Tight Contact Shadow Directly Under Tires & Chassis */}
@@ -464,21 +479,7 @@ export const Dashboard: React.FC = () => {
                       height: '24px',
                       borderRadius: '50%',
                       background:
-                        'radial-gradient(ellipse at center, rgba(0,0,0,0.98) 0%, rgba(0,0,0,0.75) 58%, rgba(0,0,0,0) 82%)',
-                    }}
-                  />
-                  {/* Subtle Floor Paint Bounce Reflection Under Front Bumper */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: '36%',
-                      bottom: '10%',
-                      transform: 'translateX(-50%) rotate(-4deg)',
-                      width: '44%',
-                      height: '22px',
-                      borderRadius: '50%',
-                      background:
-                        'radial-gradient(ellipse at center, rgba(225,232,244,0.16) 0%, rgba(225,232,244,0) 75%)',
+                        'radial-gradient(ellipse at center, rgba(0,0,0,0.98) 0%, rgba(0,0,0,0.78) 58%, rgba(0,0,0,0) 82%)',
                     }}
                   />
 
@@ -494,16 +495,16 @@ export const Dashboard: React.FC = () => {
                     <>
                       <div
                         style={{
-                          position: 'absolute', left: '12%', top: '52%', width: '130px', height: '130px',
+                          position: 'absolute', left: '12%', top: '52%', width: '135px', height: '135px',
                           transform: 'translate(-50%, -50%)', borderRadius: '50%', zIndex: 20,
-                          background: 'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(186,230,253,0.32) 38%, transparent 72%)',
+                          background: 'radial-gradient(circle, rgba(255,255,255,0.94) 0%, rgba(230,190,130,0.34) 38%, transparent 72%)',
                         }}
                       />
                       <div
                         style={{
-                          position: 'absolute', left: '46%', top: '53%', width: '145px', height: '145px',
+                          position: 'absolute', left: '46%', top: '53%', width: '150px', height: '150px',
                           transform: 'translate(-50%, -50%)', borderRadius: '50%', zIndex: 20,
-                          background: 'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(186,230,253,0.32) 38%, transparent 72%)',
+                          background: 'radial-gradient(circle, rgba(255,255,255,0.94) 0%, rgba(230,190,130,0.34) 38%, transparent 72%)',
                         }}
                       />
                     </>

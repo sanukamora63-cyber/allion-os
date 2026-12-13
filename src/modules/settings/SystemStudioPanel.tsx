@@ -3,13 +3,11 @@ import {
   Bluetooth,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Cpu,
   Gauge,
   Globe,
   HardDrive,
   Lock,
-  Palette,
   RefreshCw,
   Shield,
   Sliders,
@@ -42,7 +40,7 @@ import {
   type StudioBgTone,
 } from '../../core/ui/applePrefs';
 
-type SettingsSection = 'GENERAL' | 'DISPLAY' | 'GPS' | 'CARPLAY' | 'SECURITY' | 'SYSTEM';
+type SettingsSection = 'DISPLAY' | 'GPS' | 'CARPLAY' | 'GENERAL' | 'SECURITY' | 'SYSTEM';
 
 const AppleSwitch: React.FC<{ checked: boolean; onChange: (val: boolean) => void }> = ({
   checked,
@@ -172,7 +170,7 @@ export const SystemStudioPanel: React.FC = () => {
     icon: React.ElementType;
     bg: string;
   }[] = [
-    { id: 'DISPLAY', label: 'Display & Studio', icon: Sun, bg: '#0A84FF' },
+    { id: 'DISPLAY', label: 'Display & Showroom', icon: Sun, bg: '#0A84FF' },
     { id: 'GPS', label: 'GPS & Speedometer', icon: Gauge, bg: '#30D158' },
     { id: 'CARPLAY', label: 'CarPlay & Links', icon: Smartphone, bg: '#5E5CE6' },
     { id: 'GENERAL', label: 'Sound & Driving', icon: Volume2, bg: '#FF9F0A' },
@@ -182,7 +180,6 @@ export const SystemStudioPanel: React.FC = () => {
 
   return (
     <div className="w-full h-full flex bg-[#000000] text-[#F5F5F7] rounded-[22px] overflow-hidden border border-white/10">
-      {/* ==================== APPLE iPadOS LEFT SETTINGS SIDEBAR ==================== */}
       <aside className="w-[260px] shrink-0 bg-[#141416] border-r border-white/[0.08] flex flex-col p-4">
         <div className="flex items-center justify-between mb-4 px-1">
           <h2 className="text-[22px] font-bold tracking-tight text-white">
@@ -196,7 +193,6 @@ export const SystemStudioPanel: React.FC = () => {
           </button>
         </div>
 
-        {/* Owner Profile Apple ID Card */}
         <div className="flex items-center p-3 rounded-2xl bg-[#1C1C1E] mb-4 border border-white/[0.06]">
           <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#0A84FF] to-[#5E5CE6] flex items-center justify-center font-semibold text-base text-white shrink-0 mr-3">
             SW
@@ -232,7 +228,6 @@ export const SystemStudioPanel: React.FC = () => {
         </nav>
       </aside>
 
-      {/* ==================== APPLE iOS RIGHT DETAIL PANE ==================== */}
       <section className="flex-1 h-full overflow-y-auto bg-[#000000] p-6">
         {notice && (
           <div className="mb-4 px-4 py-2.5 rounded-xl bg-[#1C1C1E] border border-[#0A84FF]/50 text-xs font-medium text-white">
@@ -240,21 +235,20 @@ export const SystemStudioPanel: React.FC = () => {
           </div>
         )}
 
-        {/* 1. DISPLAY & STUDIO BACKGROUND */}
         {section === 'DISPLAY' && (
           <div className="max-w-2xl space-y-5">
-            <h3 className="text-xl font-semibold">Display & Studio</h3>
+            <h3 className="text-xl font-semibold">Display & Showroom</h3>
 
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-white/45 px-3 mb-2">
-                Car Showroom Background (Tire Contrast)
+                Car Showroom Background
               </div>
               <div className="ios-group p-3 grid grid-cols-4 gap-2">
                 {([
+                  ['SHOWROOM_PHOTO', 'Showroom', 'linear-gradient(135deg, #3e3a32 0%, #1d2026 100%)'],
                   ['SPACE_GRAY', 'Space Gray', '#272c38'],
                   ['MIDNIGHT', 'Midnight', '#1b263b'],
                   ['TITANIUM', 'Titanium', '#32353e'],
-                  ['OBSIDIAN', 'Obsidian', '#1a1c24'],
                 ] as [StudioBgTone, string, string][]).map(([tone, label, swatch]) => (
                   <button
                     key={tone}
@@ -267,7 +261,7 @@ export const SystemStudioPanel: React.FC = () => {
                   >
                     <span
                       className="w-8 h-8 rounded-full border border-white/25 mb-2"
-                      style={{ backgroundColor: swatch }}
+                      style={{ background: swatch }}
                     />
                     <span className="text-xs font-medium text-white">{label}</span>
                   </button>
@@ -351,7 +345,6 @@ export const SystemStudioPanel: React.FC = () => {
           </div>
         )}
 
-        {/* 2. LIVE GPS & SPEEDOMETER DIAGNOSTICS */}
         {section === 'GPS' && (
           <div className="max-w-2xl space-y-5">
             <div className="flex items-center justify-between">
@@ -449,7 +442,6 @@ export const SystemStudioPanel: React.FC = () => {
           </div>
         )}
 
-        {/* 3. APPLE CARPLAY & ANDROID HARDWARE LINKS */}
         {section === 'CARPLAY' && (
           <div className="max-w-2xl space-y-5">
             <div className="flex items-center justify-between">
@@ -492,7 +484,6 @@ export const SystemStudioPanel: React.FC = () => {
           </div>
         )}
 
-        {/* 4. SOUND & DRIVING */}
         {section === 'GENERAL' && (
           <div className="max-w-2xl space-y-5">
             <h3 className="text-xl font-semibold">Sound & Driving</h3>
@@ -551,7 +542,6 @@ export const SystemStudioPanel: React.FC = () => {
           </div>
         )}
 
-        {/* 5. PRIVACY & VALET SECURITY */}
         {section === 'SECURITY' && (
           <div className="max-w-2xl space-y-5">
             <h3 className="text-xl font-semibold">Privacy & Valet Security</h3>
@@ -613,7 +603,6 @@ export const SystemStudioPanel: React.FC = () => {
           </div>
         )}
 
-        {/* 6. ABOUT, RAM & STORAGE */}
         {section === 'SYSTEM' && stats && (
           <div className="max-w-2xl space-y-5">
             <div className="flex items-center justify-between">
