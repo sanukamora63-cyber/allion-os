@@ -111,6 +111,7 @@ function computeDrivetrain(kmh: number, driveMode: string) {
 export function useGpsSpeed() {
   const lastSpeedRef = useRef<number>(0);
   const lastRecordMsRef = useRef<number>(0);
+  const nativeEventSeenRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
@@ -120,13 +121,14 @@ export function useGpsSpeed() {
 
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     let retryTimer: number | null = null;
+    let webWatchId: number | null = null;
 
     const applyExactGps = (data: HardwareGpsEvent) => {
       const store = useCarStore.getState();
       const cal = getGpsCalibration();
 
       const rawKmh = Math.max(0, data.speedKmh || 0);
-      const calibrated = rawKmh < 1.0 ? 0.0 : Math.max(0, rawKmh * cal.multiplier + cal.offsetKmh);
+      const calibrated = rawKmh < 0.8 ? 0.0 : Math.max(0, rawKmh * cal.multiplier + cal.offsetKmh);
       const exactDecimalKmh = Number(calibrated.toFixed(1));
 
       const g = ((window as any).__allionGps = (window as any).__allionGps || {
@@ -151,8 +153,8 @@ export function useGpsSpeed() {
       g.heading = Math.round(data.bearing || 0);
       g.altitude = Math.round(data.altitude || 0);
       g.accuracy = Math.round(data.accuracy || 0);
-      g.satellitesUsed = data.satellitesUsed || 0;
-      g.satellitesInView = data.satellitesInView || 0;
+      g.satellitesUsed = data.satellitesUsed || g.satellitesUsed || 0;
+      g.satellitesInView = data.satellitesInView || g.satellitesInView || 0;
       g.constellations = data.constellations || 1;
       g.lat = data.lat;
       g.lng = data.lng;
@@ -160,7 +162,6 @@ export function useGpsSpeed() {
       g.tripKm = (g.tripKm || 0) + (data.distDeltaKm || 0);
       g.lastUpdated = Date.now();
 
-      // Record GPX point every 3 seconds when moving
       const nowMs = Date.now();
       if (exactDecimalKmh > 1.5 && nowMs - lastRecordMsRef.current > 3000) {
         lastRecordMsRef.current = nowMs;
@@ -175,7 +176,6 @@ export function useGpsSpeed() {
         localStorage.setItem(GPX_KEY, JSON.stringify(pts));
       }
 
-      // Check Geofences
       const fences = getGeofences();
       if (fences.length > 0) {
         let changed = false;
@@ -220,7 +220,10 @@ export function useGpsSpeed() {
 
     const bootHardwareGps = async () => {
       if (Capacitor.isNativePlatform()) {
-        listenerHandle = await CarHardware.onGpsUpdate(applyExactGps);
+        listenerHandle = await CarHardware.onGpsUpdate((ev) => {
+          nativeEventSeenRef.current = true;
+          applyExactGps(ev);
+        });
         const res = await CarHardware.startHardwareGps();
         if (!res.started) {
           retryTimer = window.setInterval(async () => {
@@ -229,8 +232,36 @@ export function useGpsSpeed() {
               window.clearInterval(retryTimer);
               retryTimer = null;
             }
-          }, 2500);
+          }, 1500);
         }
+      }
+
+      // Automatic Web Geolocation backup (works offline on Android GPS chipset even if native event delays)
+      if ('geolocation' in navigator) {
+        webWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (nativeEventSeenRef.current) return;
+            const spdMs = typeof pos.coords.speed === 'number' && pos.coords.speed >= 0 ? pos.coords.speed : 0;
+            applyExactGps({
+              speedKmh: spdMs * 3.6,
+              rawSpeedKmh: spdMs * 3.6,
+              hasSpeed: typeof pos.coords.speed === 'number',
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              bearing: typeof pos.coords.heading === 'number' && !isNaN(pos.coords.heading) ? pos.coords.heading : 0,
+              altitude: typeof pos.coords.altitude === 'number' && !isNaN(pos.coords.altitude) ? pos.coords.altitude : 0,
+              accuracy: pos.coords.accuracy || 15,
+              distDeltaKm: 0,
+              satellitesUsed: 8,
+              satellitesInView: 12,
+              constellations: 2,
+              provider: 'gps',
+              timestamp: pos.timestamp,
+            });
+          },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 500, timeout: 10000 }
+        );
       }
     };
 
@@ -239,6 +270,9 @@ export function useGpsSpeed() {
     return () => {
       if (listenerHandle) listenerHandle.remove().catch(() => {});
       if (retryTimer) window.clearInterval(retryTimer);
+      if (webWatchId !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(webWatchId);
+      }
     };
   }, []);
 }

@@ -28,6 +28,7 @@ import { useGpsSpeed } from '../../core/sensors/useGpsSpeed';
 import { useVoiceAssistant } from '../../core/voice/useVoiceAssistant';
 import { CarHardware } from '../../core/native/carHardware';
 import { OfficialAppLogo } from '../../core/ui/OfficialAppLogos';
+import { LiveOfflineMap } from '../map/LiveOfflineMap';
 import { getVaultAlertCount } from '../vault/MaintenanceVault';
 
 const GpsIntelligencePanel = lazy(() =>
@@ -48,11 +49,6 @@ const NavHubPanel = lazy(() =>
 const CabinOverlay = lazy(() =>
   import('../cabin/CabinOverlay').then((m) => ({ default: m.CabinOverlay }))
 );
-
-function compassDir(deg: number) {
-  const d = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return d[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
-}
 
 const CurvedRpmArc: React.FC<{ rpm: number; accent: string }> = ({ rpm, accent }) => {
   const ratio = Math.max(0.03, Math.min(1, rpm / 7000));
@@ -150,7 +146,6 @@ export const Dashboard: React.FC = () => {
     activeModule,
     cabinMode,
     simulatorEnabled,
-    tripDistance,
     setSpeed,
     toggleRain,
     toggleHeadlights,
@@ -173,7 +168,7 @@ export const Dashboard: React.FC = () => {
   const [standbyClock, setStandbyClock] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [vaultAlerts, setVaultAlerts] = useState(0);
-  const [gpsStatus, setGpsStatus] = useState({ sats: 0, heading: 315, alt: 480, fix: false });
+  const [gpsSats, setGpsSats] = useState({ sats: 0, fix: false });
 
   useEffect(() => {
     CarHardware.getSystemStats().then((s) => setVolumePct(s.volumePct));
@@ -184,12 +179,7 @@ export const Dashboard: React.FC = () => {
       setNow(new Date());
       const g = (window as any).__allionGps;
       if (g && g.hasFix) {
-        setGpsStatus({
-          sats: g.satellitesUsed || 0,
-          heading: g.heading || 0,
-          alt: g.altitude || 0,
-          fix: true,
-        });
+        setGpsSats({ sats: g.satellitesUsed || 0, fix: true });
       }
     }, 500);
     setVaultAlerts(getVaultAlertCount());
@@ -252,7 +242,7 @@ export const Dashboard: React.FC = () => {
           <div className="flex items-center mt-2 text-white/50">
             <Wifi size={12} className="mr-1.5" />
             <span className="text-[9px] font-mono">
-              {simulatorEnabled ? 'SIM' : gpsStatus.fix ? `${gpsStatus.sats}S` : 'GPS'}
+              {simulatorEnabled ? 'SIM' : gpsSats.fix ? `${gpsSats.sats}S` : 'GPS'}
             </span>
           </div>
         </div>
@@ -286,7 +276,6 @@ export const Dashboard: React.FC = () => {
             );
           })}
 
-          {/* Direct 1-Tap Official YouTube Launcher */}
           <button
             onClick={() => CarHardware.launchCarFunction('YOUTUBE')}
             title="YouTube"
@@ -319,60 +308,18 @@ export const Dashboard: React.FC = () => {
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
           <div className="w-full h-full grid grid-cols-12 gap-4 overflow-hidden">
-            {/* ========== CENTER-LEFT (7 COLS): 100% PURE BLACK FULL-BLEED CAR SHOWROOM ========== */}
+            {/* ========== CENTER-LEFT (7 COLS): PURE BLACK STAGE + EXACT-SIZE TRANSPARENT CAR ========== */}
             <section className="col-span-7 h-full relative bg-[#000000] flex flex-col justify-between overflow-hidden rounded-[26px]">
-              {/* FULL-BLEED ALLION 240 IMAGE MELTING 100% INTO PURE #000000 (ZERO BOX EDGES) */}
-              <div className="absolute inset-0 z-0 pointer-events-none bg-[#000000]">
-                <img
-                  src="./car/allion-front.png"
-                  alt="Toyota Allion 240"
-                  decoding="sync"
-                  loading="eager"
-                  className="w-full h-full object-cover object-center block"
-                  style={{
-                    transform: 'scale(1.06) translateY(6%)',
-                    filter: 'contrast(1.06) brightness(1.01)',
-                  }}
-                />
+              {/* Subtle Floor Glow strictly beneath the transparent car */}
+              <div
+                className="absolute inset-0 z-0 pointer-events-none"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 68% 24% at 50% 78%, rgba(230,169,76,0.13) 0%, rgba(255,255,255,0.03) 40%, #000000 74%)',
+                }}
+              />
 
-                {/* 4-Edge Seamless Pure-Black Blending Vignettes (Eliminates every seam) */}
-                <div
-                  style={{
-                    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-                    background:
-                      'linear-gradient(180deg, #000000 0%, rgba(0,0,0,0.72) 18%, rgba(0,0,0,0) 38%, rgba(0,0,0,0) 76%, rgba(0,0,0,0.85) 92%, #000000 100%)',
-                  }}
-                />
-                <div
-                  style={{
-                    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-                    background:
-                      'linear-gradient(90deg, #000000 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 86%, #000000 100%)',
-                  }}
-                />
-
-                {/* Subtle Headlight Glow when Lights Toggle is Active */}
-                {headlightsOn && (
-                  <>
-                    <div
-                      style={{
-                        position: 'absolute', left: '20.5%', top: '57%', width: '140px', height: '140px',
-                        transform: 'translate(-50%, -50%)', borderRadius: '50%',
-                        background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
-                      }}
-                    />
-                    <div
-                      style={{
-                        position: 'absolute', left: '48.2%', top: '57.5%', width: '155px', height: '155px',
-                        transform: 'translate(-50%, -50%)', borderRadius: '50%',
-                        background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
-                      }}
-                    />
-                  </>
-                )}
-              </div>
-
-              {/* TOP-LEFT INSTRUMENT CLUSTER + TOP-RIGHT SEGMENTED DRIVE MODE PILL */}
+              {/* TOP-LEFT INSTRUMENT CLUSTER + TOP-RIGHT DRIVE MODE PILL */}
               <div className="relative z-20 px-4 pt-2 flex items-start justify-between">
                 <div>
                   <div className="flex items-baseline">
@@ -442,7 +389,42 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* BOTTOM FLOATING SMOKED-GLASS CONTROL PILLS */}
+              {/* CENTER HERO: PREVIOUS EXACT SIZE TRANSPARENT PNG CAR ON PURE #000000 */}
+              <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none -mt-3">
+                <div className="relative w-[92%] max-w-[680px]">
+                  <img
+                    src="./car/allion-front.png"
+                    alt="Toyota Allion 240"
+                    decoding="sync"
+                    loading="eager"
+                    className="w-full h-auto object-contain block"
+                    style={{
+                      filter: 'drop-shadow(0 26px 32px rgba(0, 0, 0, 0.95))',
+                    }}
+                  />
+
+                  {headlightsOn && (
+                    <>
+                      <div
+                        style={{
+                          position: 'absolute', left: '12%', top: '52%', width: '130px', height: '130px',
+                          transform: 'translate(-50%, -50%)', borderRadius: '50%',
+                          background: 'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
+                        }}
+                      />
+                      <div
+                        style={{
+                          position: 'absolute', left: '46%', top: '53%', width: '145px', height: '145px',
+                          transform: 'translate(-50%, -50%)', borderRadius: '50%',
+                          background: 'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
+                        }}
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* BOTTOM FLOATING CONTROL PILLS */}
               <div className="relative z-20 pb-2.5 px-4 flex items-center justify-center">
                 <div className="flex items-center space-x-3">
                   <button
@@ -502,87 +484,14 @@ export const Dashboard: React.FC = () => {
               </div>
             </section>
 
-            {/* ========== RIGHT SIDE (5 COLS): 3 LUXURY LAYERED TITANIUM CARDS ========== */}
+            {/* ========== RIGHT SIDE (5 COLS): LIVE OFFLINE GPS MAP + AUDIO + HARDWARE TILES ========== */}
             <section className="col-span-5 h-full flex flex-col space-y-3.5 overflow-hidden">
-              {/* CARD 1: DARK-MODE NAVIGATION MAP */}
-              <div
-                onClick={() => CarHardware.launchCarFunction('MAPS')}
-                className="lux-card rounded-[24px] h-[34%] relative overflow-hidden cursor-pointer group"
-              >
-                <svg
-                  viewBox="0 0 420 210"
-                  preserveAspectRatio="xMidYMid slice"
-                  className="absolute inset-0 w-full h-full block"
-                >
-                  <defs>
-                    <linearGradient id="mapBg" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#1b212b" />
-                      <stop offset="100%" stopColor="#12161d" />
-                    </linearGradient>
-                    <filter id="routeGlow" x="-30%" y="-30%" width="160%" height="160%">
-                      <feGaussianBlur stdDeviation="5" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
-                  </defs>
-                  <rect width="420" height="210" fill="url(#mapBg)" />
-                  <g stroke="#2a3240" strokeWidth="4" fill="none" opacity="0.85">
-                    <path d="M-10 45 L140 60 L270 30 L430 55" />
-                    <path d="M-10 115 L120 95 L235 128 L430 105" />
-                    <path d="M-10 175 L160 155 L300 185 L430 165" />
-                    <path d="M65 -10 L95 220" />
-                    <path d="M180 -10 L145 220" />
-                    <path d="M315 -10 L355 220" />
-                  </g>
-                  <g stroke="#222834" strokeWidth="2" fill="none">
-                    <path d="M25 10 L125 190" />
-                    <path d="M240 10 L290 210" />
-                    <path d="M90 130 L340 70" />
-                  </g>
-                  <path
-                    d="M 215 162 C 215 118, 282 108, 286 72 C 289 45, 338 25, 365 -5"
-                    fill="none"
-                    stroke="#E6A94C"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                    filter="url(#routeGlow)"
-                    opacity="0.7"
-                  />
-                  <path
-                    d="M 215 162 C 215 118, 282 108, 286 72 C 289 45, 338 25, 365 -5"
-                    fill="none"
-                    stroke="#fff5df"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="215" cy="156" r="16" fill="rgba(230,169,76,0.22)" />
-                  <polygon points="215,143 226,164 215,159 204,164" fill="#ffffff" stroke="#E6A94C" strokeWidth="1.5" />
-                </svg>
-
-                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 rounded-xl bg-[#101319]/90 border border-white/15 flex items-center">
-                  <span className="mr-2"><OfficialAppLogo id="maps" size={18} /></span>
-                  <span className="text-xs font-medium text-white">
-                    {tripDistance > 0.1 ? `Trip ${tripDistance.toFixed(1)} km • Kandy` : 'Google Maps • Kandy'}
-                  </span>
-                </div>
-
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveModule('TELEMETRY');
-                  }}
-                  className="absolute top-3.5 right-3.5 w-11 h-11 rounded-full bg-white border-[3.5px] border-[#d92d20] text-[#090a0d] font-bold font-mono text-sm flex items-center justify-center shadow-lg cursor-pointer"
-                  title="Speed Limit & GPS Intel"
-                >
-                  {speedLimit}
-                </button>
-
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-lg bg-[#0d1016]/90 border border-white/15 text-[11px] font-mono text-white/85 whitespace-nowrap">
-                  {compassDir(gpsStatus.heading)} {gpsStatus.heading}° • {gpsStatus.alt}m
-                </div>
-              </div>
+              {/* CARD 1: 100% OFFLINE AUTO-MOVING LIVE GPS MAP (ZERO DATA NEEDED!) */}
+              <LiveOfflineMap
+                speedLimit={speedLimit}
+                onOpenMaps={() => CarHardware.launchCarFunction('MAPS')}
+                onOpenTelemetry={() => setActiveModule('TELEMETRY')}
+              />
 
               {/* CARD 2: FLAGSHIP BLUETOOTH AUDIO DECK */}
               <div className="lux-card rounded-[24px] p-4 flex flex-col justify-between h-[33%]">
@@ -621,7 +530,6 @@ export const Dashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Quick Official Media App Launchers (YouTube & Spotify) */}
                   <div className="flex items-center space-x-2 shrink-0">
                     <button
                       onClick={() => CarHardware.launchCarFunction('YOUTUBE')}
@@ -685,7 +593,7 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CARD 3: 2×2 SCULPTED MATTE-TITANIUM HARDWARE TILES WITH OFFICIAL LOGOS */}
+              {/* CARD 3: 2×2 SCULPTED MATTE-TITANIUM HARDWARE TILES */}
               <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-3 min-h-0">
                 <button
                   onClick={() => CarHardware.launchCarFunction('RADIO')}
