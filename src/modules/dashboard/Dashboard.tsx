@@ -1,9 +1,8 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  ChevronRight,
+  Bluetooth,
+  Clock,
   CloudRain,
-  Compass,
-  Eye,
   Gauge,
   Home,
   LayoutGrid,
@@ -13,14 +12,16 @@ import {
   Navigation,
   Pause,
   Play,
+  Radio,
   Settings,
   ShieldCheck,
   SkipBack,
   SkipForward,
+  Sliders,
+  Volume1,
   Volume2,
   Wifi,
 } from 'lucide-react';
-import { CarStage } from '../../engine/CarStage';
 import {
   useCarStore,
   type ActiveModule,
@@ -55,6 +56,87 @@ function compassDir(deg: number) {
   return d[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 
+// Sculpted Curved Fine-Tick RPM Arc Gauge (Matches Luxury Mockup 1:1)
+const CurvedRpmArc: React.FC<{ rpm: number; accent: string }> = ({ rpm, accent }) => {
+  const ratio = Math.max(0.03, Math.min(1, rpm / 7000));
+  const totalTicks = 29;
+  const activeTicks = Math.max(1, Math.round(ratio * totalTicks));
+  const cx = 105;
+  const cy = 122;
+  const rInner = 90;
+  const rOuter = 102;
+  const startDeg = -132;
+  const endDeg = -48;
+
+  const ticks = Array.from({ length: totalTicks }).map((_, i) => {
+    const frac = i / (totalTicks - 1);
+    const deg = startDeg + frac * (endDeg - startDeg);
+    const rad = (deg * Math.PI) / 180;
+    const isMajor = i % 4 === 0;
+    const r1 = isMajor ? rInner - 3 : rInner;
+    const x1 = cx + r1 * Math.cos(rad);
+    const y1 = cy + r1 * Math.sin(rad);
+    const x2 = cx + rOuter * Math.cos(rad);
+    const y2 = cy + rOuter * Math.sin(rad);
+    const isRed = i >= 24;
+    const isLit = i < activeTicks;
+    const color = isLit
+      ? isRed
+        ? '#ef4444'
+        : accent
+      : isRed
+      ? 'rgba(239,68,68,0.28)'
+      : 'rgba(255,255,255,0.22)';
+    return (
+      <line
+        key={i}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={color}
+        strokeWidth={isMajor ? 1.8 : 1.1}
+        strokeLinecap="round"
+      />
+    );
+  });
+
+  // Glowing sweep arc path along rInner - 4
+  const rArc = rInner - 5;
+  const activeEndDeg = startDeg + ratio * (endDeg - startDeg);
+  const pStart = {
+    x: cx + rArc * Math.cos((startDeg * Math.PI) / 180),
+    y: cy + rArc * Math.sin((startDeg * Math.PI) / 180),
+  };
+  const pEnd = {
+    x: cx + rArc * Math.cos((activeEndDeg * Math.PI) / 180),
+    y: cy + rArc * Math.sin((activeEndDeg * Math.PI) / 180),
+  };
+
+  return (
+    <svg width="210" height="58" viewBox="0 0 210 58" className="overflow-visible">
+      <defs>
+        <filter id="rpmGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {ticks}
+      <path
+        d={`M ${pStart.x} ${pStart.y} A ${rArc} ${rArc} 0 0 1 ${pEnd.x} ${pEnd.y}`}
+        fill="none"
+        stroke={rpm > 5600 ? '#ef4444' : accent}
+        strokeWidth="3"
+        strokeLinecap="round"
+        filter="url(#rpmGlow)"
+      />
+    </svg>
+  );
+};
+
 export const Dashboard: React.FC = () => {
   useGpsSpeed();
 
@@ -63,7 +145,6 @@ export const Dashboard: React.FC = () => {
     targetSpeed,
     rpm,
     gear,
-    turboBoost,
     speedLimit,
     isRaining,
     headlightsOn,
@@ -90,37 +171,28 @@ export const Dashboard: React.FC = () => {
     executeCommand,
   } = useVoiceAssistant();
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [videoFailed, setVideoFailed] = useState(false);
   const [now, setNow] = useState(new Date());
   const [isPlaying, setIsPlaying] = useState(true);
   const [volumePct, setVolumePct] = useState(72);
-  const [roadView, setRoadView] = useState(false);
+  const [standbyClock, setStandbyClock] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [vaultAlerts, setVaultAlerts] = useState(0);
-  const [gpsStatus, setGpsStatus] = useState({ sats: 0, heading: 0, alt: 0, fix: false });
+  const [gpsStatus, setGpsStatus] = useState({ sats: 0, heading: 315, alt: 480, fix: false });
 
   useEffect(() => {
     CarHardware.getSystemStats().then((s) => setVolumePct(s.volumePct));
   }, []);
 
   useEffect(() => {
-    const v = videoRef.current;
-    if (v && !videoFailed && !roadView && activeModule === 'HOME') {
-      v.play().catch(() => {});
-    }
-  }, [videoFailed, roadView, activeModule]);
-
-  useEffect(() => {
     const timer = setInterval(() => {
       setNow(new Date());
       const g = (window as any).__allionGps;
-      if (g) {
+      if (g && g.hasFix) {
         setGpsStatus({
           sats: g.satellitesUsed || 0,
           heading: g.heading || 0,
           alt: g.altitude || 0,
-          fix: Boolean(g.hasFix),
+          fix: true,
         });
       }
     }, 500);
@@ -142,20 +214,18 @@ export const Dashboard: React.FC = () => {
   };
 
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  const dayStr = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
   const isOverLimit = speed > speedLimit;
   const gearLabel = gear === 0 ? 'P' : `D${gear}`;
   const [speedInt, speedDec] = speed.toFixed(1).split('.');
-  const rpmPct = Math.min(100, Math.max(2, (rpm / 7000) * 100));
 
-  const accentColor =
+  const accentHex =
     isOverLimit || driveMode === 'SPORT'
-      ? '#d94848'
+      ? '#ef4444'
       : driveMode === 'ECO'
-      ? '#4ade80'
-      : '#e59a38';
+      ? '#34d399'
+      : '#E6A94C';
 
-  const railItems: {
+  const dockItems: {
     id: ActiveModule;
     icon: React.ElementType;
     label: string;
@@ -164,390 +234,441 @@ export const Dashboard: React.FC = () => {
     { id: 'HOME', icon: Home, label: 'Vehicle' },
     { id: 'MAPS', icon: Navigation, label: 'Nav' },
     { id: 'APPS', icon: LayoutGrid, label: 'Apps' },
-    { id: 'TELEMETRY', icon: Gauge, label: 'Data' },
+    { id: 'TELEMETRY', icon: Gauge, label: 'GPS Intel' },
     { id: 'VAULT', icon: ShieldCheck, label: 'Service', badge: vaultAlerts },
     { id: 'SETTINGS', icon: Settings, label: 'Setup' },
   ];
 
+  const eqHeights = [35, 70, 48, 92, 60, 82, 42, 95, 58, 76, 40, 64, 30, 50, 26, 38];
+
   return (
     <div
       onTouchStart={handleTouchStart}
-      className="relative w-full h-full overflow-hidden select-none bg-[#050507] text-[#f3f4f6] flex"
+      className="relative w-full h-full overflow-hidden select-none bg-[#050609] text-[#f4f5f7] flex p-3.5"
       style={{ filter: brightness !== 1 ? `brightness(${brightness})` : 'none' }}
     >
-      <aside className="relative z-30 w-[68px] h-full shrink-0 bg-[#08090c] border-r border-white/[0.07] flex flex-col items-center justify-between py-5">
+      {/* ==================== 1. SLIM FLOATING DARK-GLASS VERTICAL DOCK (68px) ==================== */}
+      <aside className="relative z-30 w-[68px] h-full shrink-0 lux-dock rounded-[22px] flex flex-col items-center justify-between py-4 mr-3.5">
+        {/* Top Time & Wi-Fi / Satellite Icons */}
         <div className="flex flex-col items-center">
-          <span className="text-[14px] font-medium tracking-tight font-mono text-white">
+          <span className="text-[14px] font-semibold tracking-tight font-mono text-white">
             {timeStr}
           </span>
-          <div className="flex items-center mt-2 text-white/45">
-            <Wifi size={11} className="mr-1" />
+          <div className="flex items-center mt-2 text-white/50">
+            <Wifi size={12} className="mr-1.5" />
             <span className="text-[9px] font-mono">
               {simulatorEnabled ? 'SIM' : gpsStatus.fix ? `${gpsStatus.sats}S` : 'GPS'}
             </span>
           </div>
         </div>
 
-        <nav className="w-full flex flex-col items-center space-y-2">
-          {railItems.map(({ id, icon: Icon, label, badge }) => {
+        {/* 6 Ultra-Refined Monochrome Icons with Champagne-Gold Active Pill */}
+        <nav className="flex flex-col items-center space-y-2">
+          {dockItems.map(({ id, icon: Icon, label, badge }) => {
             const active = activeModule === id;
             return (
               <button
                 key={id}
                 onClick={() => setActiveModule(id)}
                 title={label}
-                className={`relative w-full h-12 flex items-center justify-center cursor-pointer transition-colors ${
-                  active ? 'text-white' : 'text-white/35 hover:text-white/75'
-                }`}
+                className="relative w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer transition-all"
+                style={
+                  active
+                    ? {
+                        background:
+                          'linear-gradient(180deg, rgba(230,169,76,0.22) 0%, rgba(230,169,76,0.08) 100%)',
+                        border: `1px solid ${accentHex}80`,
+                        boxShadow: `0 0 18px ${accentHex}30`,
+                        color: accentHex,
+                      }
+                    : { color: 'rgba(255,255,255,0.5)' }
+                }
               >
-                {active && (
-                  <span
-                    className="absolute left-0 top-2.5 bottom-2.5 w-[2.5px] rounded-r"
-                    style={{ backgroundColor: accentColor }}
-                  />
-                )}
-                <Icon size={20} strokeWidth={active ? 1.9 : 1.4} />
+                <Icon size={19} strokeWidth={active ? 1.9 : 1.5} />
                 {badge && badge > 0 ? (
-                  <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-red-500" />
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
                 ) : null}
               </button>
             );
           })}
         </nav>
 
+        {/* Bottom Sculpted Circular Voice Mic Button */}
         <button
           onClick={triggerManualListen}
           title="Hey Allion Voice"
-          className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer border transition-all ${
-            voiceState === 'LISTENING'
-              ? 'border-white bg-white text-black animate-pulse'
-              : wakeWordEnabled
-              ? 'border-white/50 text-white'
-              : 'border-white/15 text-white/45 hover:text-white'
+          className={`w-11 h-11 rounded-full flex items-center justify-center cursor-pointer transition-all ${
+            voiceState === 'LISTENING' ? 'animate-pulse' : ''
           }`}
+          style={{
+            background:
+              voiceState === 'LISTENING'
+                ? accentHex
+                : 'linear-gradient(180deg, #252832 0%, #161820 100%)',
+            border: `1px solid ${wakeWordEnabled || voiceState === 'LISTENING' ? accentHex : 'rgba(255,255,255,0.14)'}`,
+            color: voiceState === 'LISTENING' ? '#050609' : '#f4f5f7',
+          }}
         >
-          <Mic size={17} strokeWidth={1.6} />
+          <Mic size={18} strokeWidth={1.7} />
         </button>
       </aside>
 
+      {/* ==================== 2. MAIN WORKSPACE ==================== */}
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
-          <div className="w-full h-full grid grid-cols-12 overflow-hidden">
-            <section className="col-span-7 h-full relative bg-[#050507] border-r border-white/[0.07] flex flex-col justify-between overflow-hidden">
-              {roadView ? (
-                <div className="absolute inset-0 z-0">
-                  <CarStage />
-                  <div
-                    style={{
-                      position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-                      background:
-                        'linear-gradient(180deg, rgba(5,5,7,0.85) 0%, rgba(5,5,7,0.08) 32%, rgba(5,5,7,0.08) 72%, rgba(5,5,7,0.92) 100%)',
-                    }}
-                    className="pointer-events-none"
-                  />
-                </div>
-              ) : (
-                <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none bg-[#050507]">
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '65%',
-                      left: '8%',
-                      right: '8%',
-                      height: '1px',
-                      background:
-                        'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.07) 50%, transparent 100%)',
-                    }}
-                  />
+          <div className="w-full h-full grid grid-cols-12 gap-4 overflow-hidden">
+            {/* ========== CENTER-LEFT (7 COLS): PANORAMIC SHOWROOM STAGE & CLUSTER ========== */}
+            <section className="col-span-7 h-full relative flex flex-col justify-between overflow-hidden rounded-[26px]">
+              {/* Atmospheric Showroom Lighting + Champagne Floor Reflection */}
+              <div
+                className="absolute inset-0 z-0 pointer-events-none"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 65% 40% at 48% 8%, rgba(255,255,255,0.06) 0%, rgba(5,6,9,0) 68%), #050609',
+                }}
+              >
+                {/* Warm Champagne-Gold Floor Reflection Under Car */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: '48%',
+                    bottom: '8%',
+                    transform: 'translateX(-50%)',
+                    width: '86%',
+                    height: '130px',
+                    borderRadius: '50%',
+                    background:
+                      'radial-gradient(ellipse at center, rgba(230,169,76,0.16) 0%, rgba(255,255,255,0.06) 35%, rgba(5,6,9,0) 72%)',
+                  }}
+                />
+              </div>
 
-                  <div className="relative w-[96%] max-w-[740px] translate-y-4 car-video-mask">
-                    {!videoFailed ? (
-                      <video
-                        ref={videoRef}
-                        src="./car/allion-360.mp4"
-                        poster="./car/allion-front.png"
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        onError={() => setVideoFailed(true)}
-                        className="w-full h-auto block"
-                        style={{
-                          mixBlendMode: 'lighten',
-                          filter: 'contrast(1.06) brightness(1.02)',
-                        }}
-                      />
-                    ) : (
-                      <img
-                        src="./car/allion-front.png"
-                        alt="Toyota Allion 240"
-                        decoding="sync"
-                        loading="eager"
-                        className="w-full h-auto block"
-                        style={{
-                          mixBlendMode: 'lighten',
-                          filter: 'contrast(1.06) brightness(1.02)',
-                        }}
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="relative z-20 px-8 pt-6 flex items-start justify-between">
+              {/* TOP-LEFT INSTRUMENT CLUSTER + TOP-RIGHT SEGMENTED DRIVE MODE PILL */}
+              <div className="relative z-20 px-4 pt-2 flex items-start justify-between">
                 <div>
-                  <div className="flex items-center text-[10px] tracking-[0.28em] text-white/40 uppercase font-medium">
-                    <span>TOYOTA ALLION 240</span>
-                    <span className="mx-2 text-white/20">/</span>
-                    <span>{dayStr}</span>
-                  </div>
-
-                  <div className="mt-2 flex items-baseline">
+                  {/* Razor-Sharp Decimal Speedometer */}
+                  <div className="flex items-baseline">
                     <span
-                      className={`text-[74px] font-light font-mono tracking-tighter leading-none ${
+                      className={`text-[76px] font-light tracking-tight leading-none font-mono ${
                         isOverLimit ? 'text-red-400' : 'text-white'
                       }`}
                     >
                       {speedInt}
                     </span>
-                    <span className="text-3xl font-light font-mono text-white/45 leading-none">
+                    <span className="text-4xl font-light font-mono text-white/85 leading-none">
                       .{speedDec}
                     </span>
-                    <div className="ml-3.5 flex flex-col">
-                      <span className="text-[10px] font-medium tracking-[0.24em] text-white/45">
-                        KM/H
-                      </span>
-                      <span className="text-[11px] font-mono text-white/65 mt-0.5">
-                        {Math.round(rpm)} RPM
-                      </span>
-                    </div>
+                    <span className="ml-2.5 text-sm font-normal text-white/50">km/h</span>
                   </div>
 
-                  <div className="mt-3 w-64">
-                    <div className="w-full h-[2px] bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full transition-all duration-100"
-                        style={{
-                          width: `${rpmPct}%`,
-                          backgroundColor: rpm > 5600 ? '#d94848' : accentColor,
-                        }}
-                      />
+                  {/* Curved Fine-Tick RPM Arc + RPM Readout + PRND Strip */}
+                  <div className="mt-1 flex items-end">
+                    <div className="flex flex-col items-center">
+                      <CurvedRpmArc rpm={rpm} accent={accentHex} />
+                      <div className="-mt-4 text-xs font-mono text-white/85">
+                        {Math.round(rpm).toLocaleString()}{' '}
+                        <span className="text-white/45 text-[11px]">RPM</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between mt-1 text-[9px] font-mono text-white/25">
-                      <span>0</span>
-                      <span>2</span>
-                      <span>4</span>
-                      <span>6</span>
-                      <span>7k</span>
+
+                    <div className="ml-6 mb-0.5 flex items-center space-x-3 font-mono text-sm tracking-widest">
+                      {(['P', 'R', 'N', gear > 0 ? gearLabel : 'D'] as string[]).map((g) => {
+                        const isCur = (g === 'P' && gear === 0) || (g.startsWith('D') && gear > 0);
+                        return (
+                          <span
+                            key={g}
+                            className={isCur ? 'font-bold' : 'text-white/30'}
+                            style={isCur ? { color: accentHex } : undefined}
+                          >
+                            {g}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end">
-                  <div className="flex items-center space-x-3 font-mono text-xs tracking-widest">
-                    {(['P', 'R', 'N', gear > 0 ? gearLabel : 'D'] as string[]).map((g) => {
-                      const isCur = (g === 'P' && gear === 0) || (g.startsWith('D') && gear > 0);
-                      return (
-                        <span
-                          key={g}
-                          className={`pb-0.5 ${
-                            isCur
-                              ? 'text-white font-semibold border-b-2 border-white'
-                              : 'text-white/25'
-                          }`}
-                        >
-                          {g}
-                        </span>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-5 flex items-center space-x-5">
-                    {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
-                      const active = driveMode === m;
-                      return (
-                        <button
-                          key={m}
-                          onClick={() => executeCommand(`${m} mode`)}
-                          className={`pb-1 text-[11px] tracking-[0.2em] uppercase cursor-pointer transition-colors ${
-                            active
-                              ? 'text-white font-semibold'
-                              : 'text-white/35 hover:text-white/70 font-normal'
-                          }`}
-                          style={{
-                            borderBottom: active ? `2px solid ${accentColor}` : '2px solid transparent',
-                          }}
-                        >
-                          {m}
-                        </button>
-                      );
-                    })}
-                  </div>
+                {/* Top-Right Tactile Segmented Drive Mode Pill (ECO | NORMAL | SPORT) */}
+                <div className="flex items-center p-1 rounded-2xl lux-card">
+                  {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
+                    const active = driveMode === m;
+                    return (
+                      <button
+                        key={m}
+                        onClick={() => executeCommand(`${m} mode`)}
+                        className="px-4 py-2 rounded-xl text-xs font-medium tracking-wider uppercase cursor-pointer transition-all"
+                        style={
+                          active
+                            ? {
+                                background:
+                                  'linear-gradient(180deg, rgba(230,169,76,0.24) 0%, rgba(230,169,76,0.08) 100%)',
+                                color: '#f8e2b8',
+                                borderBottom: `2px solid ${accentHex}`,
+                                boxShadow: `0 4px 16px ${accentHex}28`,
+                              }
+                            : { color: 'rgba(255,255,255,0.45)' }
+                        }
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="relative z-20 px-8 py-4 border-t border-white/[0.06] bg-[#07080b]/90 flex items-center justify-between">
-                <div className="flex items-center space-x-6 text-xs">
+              {/* CENTER HERO: SEAMLESS PEARL WHITE ALLION 240 STUDIO PHOTO (NO VIDEO, NO SPINNING WHEELS) */}
+              <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none -mt-3">
+                <div className="relative w-[94%] max-w-[700px] car-studio-mask">
+                  <img
+                    src="./car/allion-front.png"
+                    alt="Toyota Allion 240"
+                    decoding="sync"
+                    loading="eager"
+                    className="w-full h-auto block"
+                    style={{
+                      mixBlendMode: 'lighten',
+                      filter: 'contrast(1.05) brightness(1.02)',
+                    }}
+                  />
+
+                  {/* Subtle Headlight Glow when Lights Toggle is Active */}
+                  {headlightsOn && (
+                    <>
+                      <div
+                        style={{
+                          position: 'absolute', left: '20.5%', top: '53%', width: '130px', height: '130px',
+                          transform: 'translate(-50%, -50%)', borderRadius: '50%',
+                          background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
+                        }}
+                      />
+                      <div
+                        style={{
+                          position: 'absolute', left: '48.2%', top: '53.5%', width: '145px', height: '145px',
+                          transform: 'translate(-50%, -50%)', borderRadius: '50%',
+                          background: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(230,169,76,0.28) 38%, transparent 72%)',
+                        }}
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* BOTTOM FLOATING SMOKED-GLASS CONTROL PILLS */}
+              <div className="relative z-20 pb-2 px-4 flex items-center justify-center">
+                <div className="flex items-center space-x-3">
                   <button
                     onClick={toggleHeadlights}
-                    className={`flex items-center cursor-pointer transition-colors ${
-                      headlightsOn ? 'text-white font-medium' : 'text-white/40 hover:text-white/80'
-                    }`}
+                    className="lux-pill px-5 py-2.5 rounded-full text-xs font-medium flex items-center cursor-pointer"
+                    style={headlightsOn ? { borderColor: `${accentHex}99`, color: accentHex } : { color: '#e5e7eb' }}
                   >
-                    <Lightbulb size={15} strokeWidth={1.5} className="mr-2" />
+                    <Lightbulb size={15} strokeWidth={1.6} className="mr-2" />
                     <span>Lights</span>
                   </button>
 
                   <button
-                    onClick={() => setRoadView((r) => !r)}
-                    className={`flex items-center cursor-pointer transition-colors ${
-                      roadView ? 'text-white font-medium' : 'text-white/40 hover:text-white/80'
-                    }`}
-                  >
-                    <Eye size={15} strokeWidth={1.5} className="mr-2" />
-                    <span>{roadView ? '360° View' : 'Road View'}</span>
-                  </button>
-
-                  <button
                     onClick={toggleRain}
-                    className={`flex items-center cursor-pointer transition-colors ${
-                      isRaining ? 'text-white font-medium' : 'text-white/40 hover:text-white/80'
-                    }`}
+                    className="lux-pill px-5 py-2.5 rounded-full text-xs font-medium flex items-center cursor-pointer"
+                    style={isRaining ? { borderColor: `${accentHex}99`, color: accentHex } : { color: '#e5e7eb' }}
                   >
-                    <CloudRain size={15} strokeWidth={1.5} className="mr-2" />
+                    <CloudRain size={15} strokeWidth={1.6} className="mr-2" />
                     <span>Rain</span>
                   </button>
 
                   <button
                     onClick={() => useCarStore.setState({ antiGlareDimmer: !antiGlareDimmer })}
-                    className={`flex items-center cursor-pointer transition-colors ${
-                      antiGlareDimmer ? 'text-white font-medium' : 'text-white/40 hover:text-white/80'
-                    }`}
+                    className="lux-pill px-5 py-2.5 rounded-full text-xs font-medium flex items-center cursor-pointer"
+                    style={antiGlareDimmer ? { borderColor: `${accentHex}99`, color: accentHex } : { color: '#e5e7eb' }}
                   >
-                    <Moon size={15} strokeWidth={1.5} className="mr-2" />
+                    <Moon size={15} strokeWidth={1.6} className="mr-2" />
                     <span>Dim</span>
+                  </button>
+
+                  <button
+                    onClick={() => setStandbyClock(true)}
+                    className="lux-pill px-5 py-2.5 rounded-full text-xs font-medium text-white/85 flex items-center cursor-pointer"
+                  >
+                    <Clock size={15} strokeWidth={1.6} className="mr-2" />
+                    <span>Standby</span>
                   </button>
                 </div>
 
-                <div className="flex items-center">
-                  {simulatorEnabled ? (
-                    <div className="flex items-center">
-                      <input
-                        type="range"
-                        min={0}
-                        max={160}
-                        value={targetSpeed}
-                        onChange={(e) => setSpeed(Number(e.target.value))}
-                        className="hmi-slider w-24 mr-3"
-                      />
-                      <button
-                        onClick={() => setSpeed(0)}
-                        className="text-[11px] font-medium tracking-widest uppercase text-white/55 hover:text-white cursor-pointer"
-                      >
-                        Stop
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center font-mono text-[11px] text-white/45 space-x-3">
-                      <span>TRIP {tripDistance.toFixed(1)} KM</span>
-                      <span>•</span>
-                      <span>{turboBoost >= 0 ? `+${turboBoost.toFixed(1)}` : turboBoost.toFixed(1)} BAR</span>
-                    </div>
-                  )}
-                </div>
+                {/* Subtle Simulator Speed Slider (Only visible in Desktop Preview / SIM mode) */}
+                {simulatorEnabled && (
+                  <div className="absolute right-3 bottom-3 flex items-center bg-[#12141b]/90 border border-white/10 rounded-full px-3 py-1.5">
+                    <input
+                      type="range"
+                      min={0}
+                      max={160}
+                      value={targetSpeed}
+                      onChange={(e) => setSpeed(Number(e.target.value))}
+                      className="lux-slider w-20 mr-2"
+                    />
+                    <button
+                      onClick={() => setSpeed(0)}
+                      className="text-[10px] font-mono text-white/60 hover:text-white cursor-pointer"
+                    >
+                      0
+                    </button>
+                  </div>
+                )}
               </div>
             </section>
 
-            <section className="col-span-5 h-full bg-[#08090d] flex flex-col divide-y divide-white/[0.07] overflow-hidden">
-              <div className="p-6 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center">
-                    <button
-                      onClick={() => setActiveModule('TELEMETRY')}
-                      className="w-11 h-11 rounded-full bg-[#f4f5f7] border-[3.5px] border-[#c82829] text-[#09090b] font-bold font-mono text-sm flex items-center justify-center mr-4 shrink-0 cursor-pointer"
-                      title="Speed Limit"
-                    >
-                      {speedLimit}
-                    </button>
-                    <div>
-                      <div className="text-[10px] tracking-[0.26em] text-white/40 uppercase">
-                        Navigation & Heading
-                      </div>
-                      <div className="text-base font-normal text-white flex items-center mt-0.5 font-mono">
-                        <Compass size={14} strokeWidth={1.5} className="text-white/55 mr-2" />
-                        <span>
-                          {compassDir(gpsStatus.heading)} {gpsStatus.heading}°
-                        </span>
-                        <span className="mx-2 text-white/20">•</span>
-                        <span className="text-white/70">{gpsStatus.alt}m</span>
-                      </div>
-                    </div>
-                  </div>
+            {/* ========== RIGHT SIDE (5 COLS): 3 LUXURY LAYERED TITANIUM CARDS ========== */}
+            <section className="col-span-5 h-full flex flex-col space-y-3.5 overflow-hidden">
+              {/* CARD 1: DARK-MODE NAVIGATION MAP WITH GLOWING CHAMPAGNE ROUTE & ROAD SPEED SIGN */}
+              <div
+                onClick={() => CarHardware.launchCarFunction('MAPS')}
+                className="lux-card rounded-[24px] h-[34%] relative overflow-hidden cursor-pointer group"
+              >
+                {/* Crisp Dark Charcoal Vector Road Network + Glowing Champagne-Gold Path */}
+                <svg
+                  viewBox="0 0 420 210"
+                  preserveAspectRatio="xMidYMid slice"
+                  className="absolute inset-0 w-full h-full block"
+                >
+                  <defs>
+                    <linearGradient id="mapBg" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#1b212b" />
+                      <stop offset="100%" stopColor="#12161d" />
+                    </linearGradient>
+                    <filter id="routeGlow" x="-30%" y="-30%" width="160%" height="160%">
+                      <feGaussianBlur stdDeviation="5" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+                  <rect width="420" height="210" fill="url(#mapBg)" />
+                  {/* Subtle Dark City Blocks & Roads */}
+                  <g stroke="#2a3240" strokeWidth="4" fill="none" opacity="0.85">
+                    <path d="M-10 45 L140 60 L270 30 L430 55" />
+                    <path d="M-10 115 L120 95 L235 128 L430 105" />
+                    <path d="M-10 175 L160 155 L300 185 L430 165" />
+                    <path d="M65 -10 L95 220" />
+                    <path d="M180 -10 L145 220" />
+                    <path d="M315 -10 L355 220" />
+                  </g>
+                  <g stroke="#222834" strokeWidth="2" fill="none">
+                    <path d="M25 10 L125 190" />
+                    <path d="M240 10 L290 210" />
+                    <path d="M90 130 L340 70" />
+                  </g>
+                  {/* Glowing Champagne-Gold Route Line */}
+                  <path
+                    d="M 215 162 C 215 118, 282 108, 286 72 C 289 45, 338 25, 365 -5"
+                    fill="none"
+                    stroke="#E6A94C"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    filter="url(#routeGlow)"
+                    opacity="0.7"
+                  />
+                  <path
+                    d="M 215 162 C 215 118, 282 108, 286 72 C 289 45, 338 25, 365 -5"
+                    fill="none"
+                    stroke="#fff5df"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                  {/* Navigation Cursor Triangle */}
+                  <circle cx="215" cy="156" r="16" fill="rgba(230,169,76,0.22)" />
+                  <polygon points="215,143 226,164 215,159 204,164" fill="#ffffff" stroke="#E6A94C" strokeWidth="1.5" />
+                </svg>
 
-                  <button
-                    onClick={() => CarHardware.launchCarFunction('MAPS')}
-                    className="px-4 py-2 rounded-lg border border-white/20 text-xs font-medium text-white hover:bg-white hover:text-black transition-colors cursor-pointer"
-                  >
-                    Open Maps
-                  </button>
+                {/* Top-Left Floating Navigation Pill */}
+                <div className="absolute top-3.5 left-3.5 px-3.5 py-2 rounded-xl bg-[#101319]/90 border border-white/15 flex items-center">
+                  <Navigation size={14} className="text-[#E6A94C] mr-2 shrink-0" />
+                  <span className="text-xs font-medium text-white">
+                    {tripDistance > 0.1 ? `Trip ${tripDistance.toFixed(1)} km • Kandy` : 'Tap to Navigate • Kandy'}
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2.5 mt-4">
-                  {[
-                    ['Fuel', 'geo:0,0?q=Fuel+Station+near+me'],
-                    ['Kandy', 'geo:0,0?q=Kandy,Sri+Lanka'],
-                    ['Home', 'geo:0,0?q=Rikillagaskada,Sri+Lanka'],
-                  ].map(([label, uri]) => (
-                    <button
-                      key={label}
-                      onClick={() => CarHardware.openGeoIntent(uri)}
-                      className="hmi-interactive py-2.5 px-3 rounded-lg text-xs font-medium text-white/80 flex items-center justify-between cursor-pointer"
-                    >
-                      <span>{label}</span>
-                      <ChevronRight size={13} strokeWidth={1.5} className="text-white/35" />
-                    </button>
-                  ))}
+                {/* Top-Right Authentic White & Red Road Speed Limit Sign */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveModule('TELEMETRY');
+                  }}
+                  className="absolute top-3.5 right-3.5 w-11 h-11 rounded-full bg-white border-[3.5px] border-[#d92d20] text-[#090a0d] font-bold font-mono text-sm flex items-center justify-center shadow-lg cursor-pointer"
+                  title="Speed Limit & GPS Intel"
+                >
+                  {speedLimit}
+                </button>
+
+                {/* Bottom-Center Live Compass Heading Pill */}
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-lg bg-[#0d1016]/90 border border-white/15 text-[11px] font-mono text-white/85 whitespace-nowrap">
+                  {compassDir(gpsStatus.heading)} {gpsStatus.heading}° • {gpsStatus.alt}m
                 </div>
               </div>
 
-              <div className="p-6 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] tracking-[0.26em] text-white/40 uppercase">
-                      Media Source
-                    </div>
-                    <div className="text-base font-medium text-white mt-0.5">
-                      Bluetooth & System Audio
+              {/* CARD 2: FLAGSHIP BLUETOOTH AUDIO DECK WITH ANIMATED EQUALIZER BARS */}
+              <div className="lux-card rounded-[24px] p-4 flex flex-col justify-between h-[33%]">
+                <div className="flex items-center">
+                  {/* Moody Automotive Album Cover Art */}
+                  <div
+                    className="w-14 h-14 rounded-xl shrink-0 mr-4 border border-white/10 relative overflow-hidden flex items-center justify-center"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 35% 30%, rgba(230,169,76,0.38) 0%, #1b222e 55%, #0c0e13 100%)',
+                    }}
+                  >
+                    <div className="w-6 h-6 rounded-full border border-white/30 flex items-center justify-center">
+                      <div className="w-2 h-2 rounded-full bg-[#E6A94C]" />
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => CarHardware.mediaControl('prev')}
-                      className="w-9 h-9 rounded-full border border-white/10 flex items-center justify-center text-white/75 hover:text-white hover:border-white/30 cursor-pointer"
-                    >
-                      <SkipBack size={15} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsPlaying((p) => !p);
-                        CarHardware.mediaControl('play_pause');
-                      }}
-                      className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center active:scale-95 cursor-pointer"
-                    >
-                      {isPlaying ? <Pause size={16} strokeWidth={2} /> : <Play size={16} strokeWidth={2} />}
-                    </button>
-                    <button
-                      onClick={() => CarHardware.mediaControl('next')}
-                      className="w-9 h-9 rounded-full border border-white/10 flex items-center justify-center text-white/75 hover:text-white hover:border-white/30 cursor-pointer"
-                    >
-                      <SkipForward size={15} strokeWidth={1.5} />
-                    </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] text-white/50">Bluetooth Audio</div>
+                    <div className="text-lg font-medium tracking-tight text-white truncate">
+                      Allion Stage
+                    </div>
+                    {/* Delicate Champagne-Gold Equalizer Micro-Bars */}
+                    <div className="flex items-end space-x-1 h-3.5 mt-1">
+                      {eqHeights.map((h, i) => (
+                        <div
+                          key={i}
+                          className={isPlaying ? 'w-[2px] rounded-full eq-bar' : 'w-[2px] rounded-full'}
+                          style={{
+                            height: isPlaying ? `${h}%` : '22%',
+                            backgroundColor: i < 10 ? '#E6A94C' : 'rgba(255,255,255,0.22)',
+                            animationDelay: `${(i % 5) * 0.14}s`,
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                <div className="mt-5 flex items-center">
-                  <Volume2 size={14} strokeWidth={1.5} className="text-white/45 mr-3 shrink-0" />
+                {/* Sculpted White Circular Play/Pause + Prev/Next */}
+                <div className="flex items-center justify-center space-x-7 my-1">
+                  <button
+                    onClick={() => CarHardware.mediaControl('prev')}
+                    className="text-white/75 hover:text-white active:scale-90 cursor-pointer"
+                  >
+                    <SkipBack size={18} fill="currentColor" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsPlaying((p) => !p);
+                      CarHardware.mediaControl('play_pause');
+                    }}
+                    className="w-11 h-11 rounded-full bg-[#f4f5f7] text-[#090a0d] flex items-center justify-center shadow-[0_4px_18px_rgba(255,255,255,0.22)] active:scale-95 cursor-pointer"
+                  >
+                    {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-0.5" />}
+                  </button>
+                  <button
+                    onClick={() => CarHardware.mediaControl('next')}
+                    className="text-white/75 hover:text-white active:scale-90 cursor-pointer"
+                  >
+                    <SkipForward size={18} fill="currentColor" />
+                  </button>
+                </div>
+
+                {/* Illuminated Champagne-Gold Volume Slider */}
+                <div className="flex items-center">
+                  <Volume1 size={14} className="text-white/45 mr-2.5 shrink-0" />
                   <input
                     type="range"
                     min={0}
@@ -558,91 +679,78 @@ export const Dashboard: React.FC = () => {
                       setVolumePct(v);
                       CarHardware.setMediaVolume(v);
                     }}
-                    className="hmi-slider flex-1"
+                    className="lux-slider flex-1"
+                    style={{
+                      background: `linear-gradient(90deg, #E6A94C ${volumePct}%, rgba(255,255,255,0.16) ${volumePct}%)`,
+                    }}
                   />
-                  <span className="ml-3 text-[11px] font-mono text-white/45 w-9 text-right">
-                    {volumePct}%
-                  </span>
+                  <Volume2 size={14} className="text-white/55 ml-2.5 shrink-0" />
                 </div>
               </div>
 
-              <div className="flex-1 grid grid-cols-2 grid-rows-2 bg-white/[0.06] gap-[1px] min-h-0">
+              {/* CARD 3: 2×2 SCULPTED MATTE-TITANIUM HARDWARE TILES */}
+              <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-3 min-h-0">
                 <button
                   onClick={() => CarHardware.launchCarFunction('RADIO')}
-                  className="bg-[#0a0b10] hover:bg-[#11131b] active:bg-[#161923] p-6 flex flex-col justify-between text-left transition-colors cursor-pointer"
+                  className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left cursor-pointer"
                 >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-[10px] font-mono tracking-[0.26em] text-white/35 uppercase">
-                      01 / TUNER
-                    </span>
-                    <ChevronRight size={15} strokeWidth={1.4} className="text-white/30" />
-                  </div>
-                  <div>
-                    <div className="text-lg font-medium tracking-tight text-white">FM Radio</div>
-                    <div className="text-xs text-white/40 mt-0.5">Head Unit Broadcast</div>
+                  <Radio size={20} strokeWidth={1.6} className="text-white/70 mr-3.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-white truncate">FM Radio</div>
+                    <div className="text-[11px] text-white/45 truncate">Head Unit Tuner</div>
                   </div>
                 </button>
 
                 <button
                   onClick={() => CarHardware.launchCarFunction('BLUETOOTH')}
-                  className="bg-[#0a0b10] hover:bg-[#11131b] active:bg-[#161923] p-6 flex flex-col justify-between text-left transition-colors cursor-pointer"
+                  className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left cursor-pointer"
                 >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-[10px] font-mono tracking-[0.26em] text-white/35 uppercase">
-                      02 / PHONE
-                    </span>
-                    <ChevronRight size={15} strokeWidth={1.4} className="text-white/30" />
-                  </div>
-                  <div>
-                    <div className="text-lg font-medium tracking-tight text-white">Bluetooth</div>
-                    <div className="text-xs text-white/40 mt-0.5">Hands-Free & Dialer</div>
+                  <Bluetooth size={20} strokeWidth={1.6} className="text-white/70 mr-3.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-white truncate">Bluetooth</div>
+                    <div className="text-[11px] text-white/45 truncate">Hands-Free Calls</div>
                   </div>
                 </button>
 
                 <button
                   onClick={() => CarHardware.launchCarFunction('EQUALIZER')}
-                  className="bg-[#0a0b10] hover:bg-[#11131b] active:bg-[#161923] p-6 flex flex-col justify-between text-left transition-colors cursor-pointer"
+                  className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left cursor-pointer"
                 >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-[10px] font-mono tracking-[0.26em] text-white/35 uppercase">
-                      03 / AUDIO
-                    </span>
-                    <ChevronRight size={15} strokeWidth={1.4} className="text-white/30" />
-                  </div>
-                  <div>
-                    <div className="text-lg font-medium tracking-tight text-white">DSP Equalizer</div>
-                    <div className="text-xs text-white/40 mt-0.5">Cabin Sound Stage</div>
+                  <Sliders size={20} strokeWidth={1.6} className="text-[#E6A94C]/85 mr-3.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-white truncate">DSP EQ</div>
+                    <div className="text-[11px] text-white/45 truncate">Cabin Sound Stage</div>
                   </div>
                 </button>
 
                 <button
                   onClick={toggleWakeWord}
-                  className="bg-[#0a0b10] hover:bg-[#11131b] active:bg-[#161923] p-6 flex flex-col justify-between text-left transition-colors cursor-pointer"
+                  className="lux-tile rounded-[20px] px-4 py-3 flex items-center text-left relative cursor-pointer"
+                  style={
+                    wakeWordEnabled || voiceState === 'LISTENING'
+                      ? { borderColor: `${accentHex}75` }
+                      : undefined
+                  }
                 >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-[10px] font-mono tracking-[0.26em] text-white/35 uppercase">
-                      04 / VOICE
-                    </span>
-                    <span className="flex items-center text-[10px] font-mono tracking-widest uppercase">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full mr-1.5 ${
-                          voiceState === 'LISTENING' || wakeWordEnabled ? 'animate-pulse' : ''
-                        }`}
-                        style={{
-                          backgroundColor:
-                            voiceState === 'LISTENING' || wakeWordEnabled
-                              ? accentColor
-                              : 'rgba(255,255,255,0.2)',
-                        }}
-                      />
-                      <span className={wakeWordEnabled ? 'text-white' : 'text-white/35'}>
-                        {voiceState === 'LISTENING' ? 'LIVE' : wakeWordEnabled ? 'ON' : 'OFF'}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="min-w-0 w-full">
-                    <div className="text-lg font-medium tracking-tight text-white">Hey Allion</div>
-                    <div className="text-xs text-white/40 truncate mt-0.5">
+                  <span
+                    className={`absolute top-3 right-3 w-2.5 h-2.5 rounded-full ${
+                      voiceState === 'LISTENING' || wakeWordEnabled ? 'animate-pulse' : ''
+                    }`}
+                    style={{
+                      backgroundColor:
+                        voiceState === 'LISTENING' || wakeWordEnabled
+                          ? accentHex
+                          : 'rgba(230,169,76,0.35)',
+                      boxShadow:
+                        voiceState === 'LISTENING' || wakeWordEnabled
+                          ? `0 0 10px ${accentHex}`
+                          : 'none',
+                    }}
+                  />
+                  <Mic size={20} strokeWidth={1.6} className="text-[#E6A94C]/90 mr-3.5 shrink-0" />
+                  <div className="min-w-0 pr-3">
+                    <div className="text-sm font-medium text-white truncate">Hey Allion</div>
+                    <div className="text-[11px] text-white/45 truncate">
                       {heardLive ? `"${heardLive}"` : reply}
                     </div>
                   </div>
@@ -651,7 +759,8 @@ export const Dashboard: React.FC = () => {
             </section>
           </div>
         ) : (
-          <div className="relative w-full h-full p-7 overflow-y-auto bg-[#06070a]">
+          /* INTEGRATED FULL-STAGE SUB-MODULES */
+          <div className="relative w-full h-full p-6 overflow-y-auto lux-card rounded-[26px]">
             <Suspense
               fallback={
                 <div className="h-full flex items-center justify-center text-xs text-white/45">
@@ -673,19 +782,36 @@ export const Dashboard: React.FC = () => {
         )}
       </main>
 
+      {/* Always-On Minimal Standby Clock */}
+      {standbyClock && (
+        <div
+          onClick={() => setStandbyClock(false)}
+          style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 9000 }}
+          className="bg-black text-white flex flex-col items-center justify-center cursor-pointer"
+        >
+          <div className="text-[11px] tracking-[0.42em] text-[#E6A94C] uppercase mb-3">
+            ALLION OS • WRYVIX
+          </div>
+          <div className="text-8xl font-extralight font-mono text-white">{timeStr}</div>
+          <div className="text-xs text-white/35 mt-8">Tap anywhere to wake</div>
+        </div>
+      )}
+
+      {/* Anti-Glare Dimmer Layer */}
       {antiGlareDimmer && (
         <div className="absolute inset-0 z-40 pointer-events-none bg-black/45" />
       )}
 
+      {/* Overspeed Subtle Edge Alert */}
       {isOverLimit && (
         <div
           className="absolute inset-0 z-40 pointer-events-none"
-          style={{ boxShadow: 'inset 0 0 45px rgba(217, 72, 72, 0.55)' }}
+          style={{ boxShadow: 'inset 0 0 48px rgba(239, 68, 68, 0.55)' }}
         />
       )}
 
       {toast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2 rounded-full bg-[#12141a] border border-white/15 text-xs font-medium text-white">
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2 rounded-full bg-[#151821] border border-white/15 text-xs font-medium text-white">
           {toast}
         </div>
       )}
