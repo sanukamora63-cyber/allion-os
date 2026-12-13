@@ -286,7 +286,6 @@ export const Dashboard: React.FC = () => {
             );
           })}
 
-          {/* Official Apple CarPlay Bridge Icon */}
           <button
             onClick={async () => {
               const ok = await CarHardware.launchCarFunction('CARPLAY');
@@ -299,7 +298,6 @@ export const Dashboard: React.FC = () => {
           </button>
         </nav>
 
-        {/* Siri-Inspired Minimal Voice Trigger */}
         <button
           onClick={triggerManualListen}
           title="Hey Allion Voice"
@@ -323,50 +321,51 @@ export const Dashboard: React.FC = () => {
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
           <div className="w-full h-full grid grid-cols-12 gap-4 overflow-hidden">
-            {/* ========== CENTER-LEFT (7 COLS): APPLE SPACE-GRAY SHOWROOM (BLACK TIRES 100% VISIBLE!) ========== */}
+            {/* ========== CENTER-LEFT (7 COLS): PLANTED LUXURY SHOWROOM STAGE ========== */}
             <section
               className="col-span-7 h-full relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-white/[0.09]"
               style={{ background: getStudioBackgroundCss(prefs.studioTone) }}
             >
-              {/* Soft Architectural Overhead Softbox + Illuminated Showroom Floor So Tires Pop Clearly */}
+              {/* Architectural Studio Wall + Polished Showroom Floor Plane */}
               <div className="absolute inset-0 z-0 pointer-events-none">
-                {/* Ceiling Softbox Light */}
+                {/* Ceiling Softbox Reflection */}
                 <div
                   style={{
                     position: 'absolute',
                     top: '-6%',
                     left: '50%',
                     transform: 'translateX(-50%)',
-                    width: '80%',
+                    width: '82%',
                     height: '44%',
                     background:
-                      'radial-gradient(ellipse at 50% 20%, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0) 70%)',
+                      'radial-gradient(ellipse at 50% 18%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 70%)',
                   }}
                 />
-                {/* Horizon Line */}
+                {/* Showroom Floor Plane starting at 58% so car sits ON the floor */}
                 <div
                   style={{
                     position: 'absolute',
-                    top: '65%',
+                    top: '58%',
                     left: 0,
                     right: 0,
-                    height: '1px',
+                    bottom: 0,
                     background:
-                      'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.12) 50%, transparent 100%)',
+                      'linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(200,212,230,0.04) 26%, rgba(10,12,18,0.52) 100%)',
+                    borderTop: '1px solid rgba(255,255,255,0.1)',
                   }}
                 />
-                {/* Soft Illuminated Floor Halo Behind & Beneath Tires (Gives Clear Contrast to Black Rubber) */}
+                {/* Soft Showroom Floor Spotlight Pool Under Car */}
                 <div
                   style={{
                     position: 'absolute',
-                    left: '50%',
-                    bottom: '9%',
+                    left: '49%',
+                    bottom: '6%',
                     transform: 'translateX(-50%)',
-                    width: '88%',
-                    height: '135px',
+                    width: '92%',
+                    height: '150px',
                     borderRadius: '50%',
                     background:
-                      'radial-gradient(ellipse at center, rgba(210,220,235,0.22) 0%, rgba(160,175,200,0.09) 46%, rgba(0,0,0,0) 76%)',
+                      'radial-gradient(ellipse at center, rgba(220,230,245,0.2) 0%, rgba(160,175,200,0.08) 46%, rgba(0,0,0,0) 76%)',
                   }}
                 />
               </div>
@@ -416,7 +415,6 @@ export const Dashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Apple Segmented Control (ECO | NORMAL | SPORT) */}
                 <div className="flex items-center p-1 rounded-[14px] bg-[#1C1C1E]/90 border border-white/10">
                   {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
                     const active = driveMode === m;
@@ -438,22 +436,52 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CENTER HERO: EXACT-SIZE TRANSPARENT ALLION 240 WITH NATURAL GROUND CONTACT SHADOW */}
-              <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none -mt-3">
-                <div className="relative w-[92%] max-w-[680px]">
-                  {/* Realistic Tight Ground Shadow Directly Under Tires */}
+              {/* CENTER HERO: LOWER, PLANTED ALLION 240 WITH PERSPECTIVE-MATCHED DUAL FLOOR SHADOWS */}
+              <div className="relative z-10 flex-1 flex items-end justify-center pointer-events-none">
+                <div className="relative w-[98%] max-w-[750px] translate-y-6">
+                  {/* Layer 1: Wide Soft Showroom Ambient Shadow (Angled -6deg to match 3/4 wheelbase) */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '51%',
+                      bottom: '13%',
+                      transform: 'translateX(-50%) rotate(-6deg)',
+                      width: '86%',
+                      height: '46px',
+                      borderRadius: '50%',
+                      background:
+                        'radial-gradient(ellipse at center, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.48) 50%, rgba(0,0,0,0) 78%)',
+                    }}
+                  />
+                  {/* Layer 2: Deep Tight Contact Shadow Directly Under Tires & Chassis */}
                   <div
                     style={{
                       position: 'absolute',
                       left: '50%',
-                      bottom: '5%',
-                      transform: 'translateX(-50%)',
-                      width: '82%',
-                      height: '28px',
+                      bottom: '15%',
+                      transform: 'translateX(-50%) rotate(-6deg)',
+                      width: '78%',
+                      height: '24px',
                       borderRadius: '50%',
-                      background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0) 74%)',
+                      background:
+                        'radial-gradient(ellipse at center, rgba(0,0,0,0.98) 0%, rgba(0,0,0,0.75) 58%, rgba(0,0,0,0) 82%)',
                     }}
                   />
+                  {/* Subtle Floor Paint Bounce Reflection Under Front Bumper */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '36%',
+                      bottom: '10%',
+                      transform: 'translateX(-50%) rotate(-4deg)',
+                      width: '44%',
+                      height: '22px',
+                      borderRadius: '50%',
+                      background:
+                        'radial-gradient(ellipse at center, rgba(225,232,244,0.16) 0%, rgba(225,232,244,0) 75%)',
+                    }}
+                  />
+
                   <img
                     src="./car/allion-front.png"
                     alt="Toyota Allion 240"
@@ -545,19 +573,17 @@ export const Dashboard: React.FC = () => {
 
             {/* ========== RIGHT SIDE (5 COLS): LIVE OFFLINE GPS MAP + APPLE MEDIA + HARDWARE TILES ========== */}
             <section className="col-span-5 h-full flex flex-col space-y-3.5 overflow-hidden">
-              {/* CARD 1: 100% OFFLINE AUTO-MOVING LIVE GPS MAP */}
               <LiveOfflineMap
                 speedLimit={speedLimit}
                 onOpenMaps={() => CarHardware.launchCarFunction('MAPS')}
                 onOpenTelemetry={() => setActiveModule('TELEMETRY')}
               />
 
-              {/* CARD 2: APPLE NOW PLAYING AUDIO DECK */}
               <div className="apple-card rounded-[24px] p-4 flex flex-col justify-between h-[33%]">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center min-w-0">
                     <div
-                      className="w-13 h-13 w-12 h-12 rounded-xl shrink-0 mr-3.5 border border-white/10 flex items-center justify-center"
+                      className="w-12 h-12 rounded-xl shrink-0 mr-3.5 border border-white/10 flex items-center justify-center"
                       style={{
                         background: `linear-gradient(135deg, ${accentHex}66 0%, #2C2C2E 100%)`,
                       }}
@@ -588,7 +614,6 @@ export const Dashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Official YouTube & Spotify Launchers */}
                   <div className="flex items-center space-x-2 shrink-0">
                     <button
                       onClick={() => CarHardware.launchCarFunction('YOUTUBE')}
@@ -652,7 +677,6 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CARD 3: 2×2 APPLE CARPLAY HARDWARE TILES */}
               <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-3 min-h-0">
                 <button
                   onClick={() => CarHardware.launchCarFunction('RADIO')}
