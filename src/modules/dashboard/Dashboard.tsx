@@ -56,82 +56,291 @@ const CabinOverlay = lazy(() =>
   import('../cabin/CabinOverlay').then((m) => ({ default: m.CabinOverlay }))
 );
 
-const CurvedRpmArc: React.FC<{ rpm: number; accent: string }> = ({ rpm, accent }) => {
-  const ratio = Math.max(0.03, Math.min(1, rpm / 7000));
-  const totalTicks = 29;
-  const activeTicks = Math.max(1, Math.round(ratio * totalTicks));
-  const cx = 105;
-  const cy = 122;
-  const rInner = 90;
-  const rOuter = 102;
-  const startDeg = -132;
-  const endDeg = -48;
+// Full-Width Panoramic Luxury Dual-Wing Cluster (Layered BETWEEN Showroom Background and Car!)
+const PanoramicClusterBackdrop: React.FC<{
+  speed: number;
+  displaySpeed: number;
+  speedUnit: 'KMH' | 'MPH';
+  rpm: number;
+  gear: number;
+  gearLabel: string;
+  tripDistance: number;
+  isOverLimit: boolean;
+  accent: string;
+  gpsLocked: boolean;
+  sats: number;
+}> = ({
+  speed,
+  displaySpeed,
+  speedUnit,
+  rpm,
+  gear,
+  gearLabel,
+  tripDistance,
+  isOverLimit,
+  accent,
+  gpsLocked,
+  sats,
+}) => {
+  const cx = 380;
+  const cy = 358;
+  const rOuter = 306;
+  const rTrack = 294;
+  const rInner = 282;
+  const rLabel = 256;
 
-  const ticks = Array.from({ length: totalTicks }).map((_, i) => {
-    const frac = i / (totalTicks - 1);
-    const deg = startDeg + frac * (endDeg - startDeg);
+  // Left Wing: Speedometer (0 - 180 km/h) spanning -168deg -> -112deg
+  const spdStart = -168;
+  const spdEnd = -112;
+  const spdRatio = Math.max(0, Math.min(1, speed / 180));
+  const spdActiveDeg = spdStart + spdRatio * (spdEnd - spdStart);
+
+  // Right Wing: Tachometer (0 - 7000 RPM) spanning -12deg -> -68deg
+  const rpmStart = -12;
+  const rpmEnd = -68;
+  const rpmRatio = Math.max(0.03, Math.min(1, rpm / 7000));
+  const rpmActiveDeg = rpmStart + rpmRatio * (rpmEnd - rpmStart);
+
+  const pt = (r: number, deg: number) => {
     const rad = (deg * Math.PI) / 180;
-    const isMajor = i % 4 === 0;
-    const r1 = isMajor ? rInner - 3 : rInner;
-    const x1 = cx + r1 * Math.cos(rad);
-    const y1 = cy + r1 * Math.sin(rad);
-    const x2 = cx + rOuter * Math.cos(rad);
-    const y2 = cy + rOuter * Math.sin(rad);
-    const isRed = i >= 24;
-    const isLit = i < activeTicks;
-    const color = isLit
-      ? isRed
-        ? '#FF453A'
-        : accent
-      : isRed
-      ? 'rgba(255,69,58,0.38)'
-      : 'rgba(255,255,255,0.32)';
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  };
+
+  const arcPath = (r: number, a1: number, a2: number, sweep: 0 | 1) => {
+    const p1 = pt(r, a1);
+    const p2 = pt(r, a2);
+    return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${r} ${r} 0 0 ${sweep} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  };
+
+  const speedTicks = Array.from({ length: 37 }).map((_, i) => {
+    const frac = i / 36;
+    const deg = spdStart + frac * (spdEnd - spdStart);
+    const isMajor = i % 6 === 0; // 0, 30, 60, 90, 120, 150, 180
+    const p1 = pt(isMajor ? rInner - 6 : rInner, deg);
+    const p2 = pt(rOuter, deg);
+    const lbl = pt(rLabel, deg);
+    const val = i * 5;
+    const isLit = frac <= spdRatio + 0.005;
     return (
-      <line
-        key={i}
-        x1={x1}
-        y1={y1}
-        x2={x2}
-        y2={y2}
-        stroke={color}
-        strokeWidth={isMajor ? 1.8 : 1.1}
-        strokeLinecap="round"
-      />
+      <g key={`s-${i}`}>
+        <line
+          x1={p1.x}
+          y1={p1.y}
+          x2={p2.x}
+          y2={p2.y}
+          stroke={isLit ? (isOverLimit ? '#FF453A' : accent) : 'rgba(255,255,255,0.28)'}
+          strokeWidth={isMajor ? 2.2 : 1.1}
+          strokeLinecap="round"
+        />
+        {isMajor && (
+          <text
+            x={lbl.x}
+            y={lbl.y + 4}
+            textAnchor="middle"
+            fill={isLit ? '#FFFFFF' : 'rgba(255,255,255,0.52)'}
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="-apple-system, BlinkMacSystemFont, Inter, sans-serif"
+          >
+            {val}
+          </text>
+        )}
+      </g>
     );
   });
 
-  const rArc = rInner - 5;
-  const activeEndDeg = startDeg + ratio * (endDeg - startDeg);
-  const pStart = {
-    x: cx + rArc * Math.cos((startDeg * Math.PI) / 180),
-    y: cy + rArc * Math.sin((startDeg * Math.PI) / 180),
-  };
-  const pEnd = {
-    x: cx + rArc * Math.cos((activeEndDeg * Math.PI) / 180),
-    y: cy + rArc * Math.sin((activeEndDeg * Math.PI) / 180),
-  };
+  const rpmTicks = Array.from({ length: 29 }).map((_, i) => {
+    const frac = i / 28;
+    const deg = rpmStart + frac * (rpmEnd - rpmStart);
+    const isMajor = i % 4 === 0; // 0, 1, 2, 3, 4, 5, 6, 7
+    const isRed = i >= 23;
+    const p1 = pt(isMajor ? rInner - 6 : rInner, deg);
+    const p2 = pt(rOuter, deg);
+    const lbl = pt(rLabel, deg);
+    const isLit = frac <= rpmRatio + 0.005;
+    return (
+      <g key={`r-${i}`}>
+        <line
+          x1={p1.x}
+          y1={p1.y}
+          x2={p2.x}
+          y2={p2.y}
+          stroke={
+            isLit
+              ? isRed
+                ? '#FF453A'
+                : accent
+              : isRed
+              ? 'rgba(255,69,58,0.42)'
+              : 'rgba(255,255,255,0.28)'
+          }
+          strokeWidth={isMajor ? 2.2 : 1.1}
+          strokeLinecap="round"
+        />
+        {isMajor && (
+          <text
+            x={lbl.x}
+            y={lbl.y + 4}
+            textAnchor="middle"
+            fill={isRed ? '#FF6961' : isLit ? '#FFFFFF' : 'rgba(255,255,255,0.52)'}
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="-apple-system, BlinkMacSystemFont, Inter, sans-serif"
+          >
+            {i / 4}
+          </text>
+        )}
+      </g>
+    );
+  });
+
+  const [speedInt, speedDec] = displaySpeed.toFixed(1).split('.');
+  const spdStroke = isOverLimit ? '#FF453A' : accent;
+  const rpmStroke = rpm > 5600 ? '#FF453A' : accent;
 
   return (
-    <svg width="210" height="58" viewBox="0 0 210 58" className="overflow-visible">
-      <defs>
-        <filter id="rpmGlow" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="2.5" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      {ticks}
-      <path
-        d={`M ${pStart.x} ${pStart.y} A ${rArc} ${rArc} 0 0 1 ${pEnd.x} ${pEnd.y}`}
-        fill="none"
-        stroke={rpm > 5600 ? '#FF453A' : accent}
-        strokeWidth="3"
-        strokeLinecap="round"
-        filter="url(#rpmGlow)"
-      />
-    </svg>
+    <div className="absolute inset-x-0 top-2 z-[6] pointer-events-none flex flex-col items-center">
+      {/* Sweeping Panoramic Dual-Wing SVG Arch Behind the Car */}
+      <svg
+        viewBox="0 0 760 365"
+        className="w-full max-w-[760px] h-auto overflow-visible"
+      >
+        <defs>
+          <filter id="panoGlow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="4.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <linearGradient id="haloArchGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="rgba(255,255,255,0.03)" />
+            <stop offset="50%" stopColor="rgba(255,255,255,0.16)" />
+            <stop offset="100%" stopColor="rgba(255,255,255,0.03)" />
+          </linearGradient>
+        </defs>
+
+        {/* Subtle Architectural Connecting Halo Behind Car Roof */}
+        <path
+          d={arcPath(rOuter + 8, -168, -12, 1)}
+          fill="none"
+          stroke="url(#haloArchGrad)"
+          strokeWidth="1.2"
+        />
+        <path
+          d={arcPath(rInner - 12, -168, -12, 1)}
+          fill="none"
+          stroke="rgba(255,255,255,0.06)"
+          strokeWidth="1"
+          strokeDasharray="3 6"
+        />
+
+        {/* Background Track Arcs */}
+        <path d={arcPath(rTrack, spdStart, spdEnd, 1)} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="6" strokeLinecap="round" />
+        <path d={arcPath(rTrack, rpmStart, rpmEnd, 0)} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="6" strokeLinecap="round" />
+
+        {/* Active Glowing Speed Arc (Left Wing) */}
+        {spdRatio > 0.005 && (
+          <path
+            d={arcPath(rTrack, spdStart, spdActiveDeg, 1)}
+            fill="none"
+            stroke={spdStroke}
+            strokeWidth="6"
+            strokeLinecap="round"
+            filter="url(#panoGlow)"
+          />
+        )}
+
+        {/* Active Glowing RPM Arc (Right Wing) */}
+        <path
+          d={arcPath(rTrack, rpmStart, rpmActiveDeg, 0)}
+          fill="none"
+          stroke={rpmStroke}
+          strokeWidth="6"
+          strokeLinecap="round"
+          filter="url(#panoGlow)"
+        />
+
+        {/* Precision Ticks & Numbers */}
+        {speedTicks}
+        {rpmTicks}
+
+        {/* Wing Captions */}
+        <text
+          x="132"
+          y="302"
+          fill="rgba(255,255,255,0.45)"
+          fontSize="10"
+          fontWeight="600"
+          letterSpacing="2"
+          fontFamily="-apple-system, Inter, sans-serif"
+        >
+          {speedUnit === 'MPH' ? 'MPH' : 'KM/H'}
+        </text>
+        <text
+          x="592"
+          y="302"
+          fill="rgba(255,255,255,0.45)"
+          fontSize="10"
+          fontWeight="600"
+          letterSpacing="2"
+          fontFamily="-apple-system, Inter, sans-serif"
+        >
+          x1000 RPM
+        </text>
+      </svg>
+
+      {/* Center Precision Digital Readout Nested Cleanly Inside the Top Arch Above the Car Roof */}
+      <div className="absolute top-6 left-1/2 -translate-x-1/2 flex flex-col items-center">
+        <div
+          className="flex items-baseline"
+          style={{ textShadow: '0 6px 26px rgba(0,0,0,0.85)' }}
+        >
+          <span
+            className={`text-[76px] font-light tracking-tight leading-none tabular-nums ${
+              isOverLimit ? 'text-[#FF453A]' : 'text-white'
+            }`}
+          >
+            {speedInt}
+          </span>
+          <span className="text-4xl font-light tabular-nums text-white/85 leading-none">
+            .{speedDec}
+          </span>
+          <span className="ml-2 text-sm font-medium text-white/65 uppercase">
+            {speedUnit === 'MPH' ? 'mph' : 'km/h'}
+          </span>
+        </div>
+
+        {/* Integrated Telemetry Strip: PRND • RPM • TRIP • GPS */}
+        <div className="mt-2 px-4 py-1.5 rounded-full bg-[#11141c]/80 border border-white/15 flex items-center space-x-3.5 text-xs tabular-nums">
+          <div className="flex items-center space-x-2 font-semibold tracking-wider">
+            {(['P', 'R', 'N', gear > 0 ? gearLabel : 'D'] as string[]).map((g) => {
+              const isCur = (g === 'P' && gear === 0) || (g.startsWith('D') && gear > 0);
+              return (
+                <span
+                  key={g}
+                  className={isCur ? 'font-bold' : 'text-white/35'}
+                  style={isCur ? { color: accent } : undefined}
+                >
+                  {g}
+                </span>
+              );
+            })}
+          </div>
+
+          <span className="text-white/20">|</span>
+          <span className="text-white/90 font-medium">{Math.round(rpm).toLocaleString()} RPM</span>
+
+          <span className="text-white/20">|</span>
+          <span className="text-white/75">TRIP {tripDistance.toFixed(1)} km</span>
+
+          <span className="text-white/20">|</span>
+          <span className={gpsLocked ? 'text-[#30D158] font-semibold' : 'text-white/55'}>
+            {gpsLocked ? `GPS ${sats}S` : 'GPS'}
+          </span>
+        </div>
+      </div>
+    </div>
   );
 };
 
@@ -152,6 +361,7 @@ export const Dashboard: React.FC = () => {
     activeModule,
     cabinMode,
     simulatorEnabled,
+    tripDistance,
     setSpeed,
     toggleRain,
     toggleHeadlights,
@@ -214,7 +424,6 @@ export const Dashboard: React.FC = () => {
   const isOverLimit = speed > speedLimit;
   const gearLabel = gear === 0 ? 'P' : `D${gear}`;
   const displaySpeed = prefs.speedUnit === 'MPH' ? speed * 0.621371 : speed;
-  const [speedInt, speedDec] = displaySpeed.toFixed(1).split('.');
 
   const baseAccent = getAccentHex(prefs.accent);
   const accentHex =
@@ -288,7 +497,6 @@ export const Dashboard: React.FC = () => {
             );
           })}
 
-          {/* Official Apple CarPlay Launcher */}
           <button
             onClick={async () => {
               const ok = await CarHardware.launchCarFunction('CARPLAY');
@@ -324,12 +532,12 @@ export const Dashboard: React.FC = () => {
       <main className="relative flex-1 h-full overflow-hidden flex">
         {activeModule === 'HOME' ? (
           <div className="w-full h-full grid grid-cols-12 gap-4 overflow-hidden">
-            {/* ========== CENTER-LEFT (7 COLS): LUXURY ARCHITECTURAL SHOWROOM STAGE ========== */}
+            {/* ========== CENTER-LEFT (7 COLS): 3-LAYER LUXURY SHOWROOM + PANORAMIC CLUSTER + CAR ========== */}
             <section
               className="col-span-7 h-full relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-white/[0.1]"
               style={{ background: getStudioBackgroundCss(prefs.studioTone) }}
             >
-              {/* Luxury Showroom Architectural Background Photo OR Studio Gradient */}
+              {/* LAYER 1 (z-0): LUXURY ARCHITECTURAL SHOWROOM BACKGROUND */}
               <div className="absolute inset-0 z-0 pointer-events-none">
                 {useShowroomPhoto ? (
                   <>
@@ -340,9 +548,8 @@ export const Dashboard: React.FC = () => {
                       loading="eager"
                       onError={() => setBgImgError(true)}
                       className="w-full h-full object-cover object-center block"
-                      style={{ filter: 'brightness(0.84) contrast(1.06)' }}
+                      style={{ filter: 'brightness(0.80) contrast(1.06)' }}
                     />
-                    {/* Top readability vignette so white Speedometer & RPM Arc pop over ceiling light */}
                     <div
                       style={{
                         position: 'absolute',
@@ -351,7 +558,7 @@ export const Dashboard: React.FC = () => {
                         right: 0,
                         bottom: 0,
                         background:
-                          'linear-gradient(180deg, rgba(8,10,14,0.82) 0%, rgba(8,10,14,0.42) 28%, rgba(8,10,14,0.06) 54%, rgba(8,10,14,0.18) 82%, rgba(6,8,12,0.72) 100%)',
+                          'linear-gradient(180deg, rgba(6,8,12,0.88) 0%, rgba(6,8,12,0.52) 32%, rgba(6,8,12,0.08) 58%, rgba(6,8,12,0.18) 84%, rgba(6,8,12,0.75) 100%)',
                       }}
                     />
                   </>
@@ -385,59 +592,35 @@ export const Dashboard: React.FC = () => {
                 )}
               </div>
 
-              {/* TOP-LEFT APPLE INSTRUMENT CLUSTER + TOP-RIGHT SEGMENTED PILL */}
-              <div className="relative z-20 px-5 pt-4 flex items-start justify-between">
-                <div>
-                  <div className="flex items-baseline" style={{ textShadow: '0 4px 18px rgba(0,0,0,0.65)' }}>
-                    <span
-                      className={`text-[74px] font-light tracking-tight leading-none tabular-nums ${
-                        isOverLimit ? 'text-[#FF453A]' : 'text-white'
-                      }`}
-                    >
-                      {speedInt}
-                    </span>
-                    <span className="text-4xl font-light tabular-nums text-white/85 leading-none">
-                      .{speedDec}
-                    </span>
-                    <span className="ml-2.5 text-sm font-medium text-white/65">
-                      {prefs.speedUnit === 'MPH' ? 'mph' : 'km/h'}
-                    </span>
-                  </div>
+              {/* LAYER 2 (z-[6]): FULL-WIDTH PANORAMIC DUAL-WING METER BEHIND THE CAR */}
+              <PanoramicClusterBackdrop
+                speed={speed}
+                displaySpeed={displaySpeed}
+                speedUnit={prefs.speedUnit}
+                rpm={rpm}
+                gear={gear}
+                gearLabel={gearLabel}
+                tripDistance={tripDistance}
+                isOverLimit={isOverLimit}
+                accent={accentHex}
+                gpsLocked={gpsSats.fix}
+                sats={gpsSats.sats}
+              />
 
-                  <div className="mt-1 flex items-end">
-                    <div className="flex flex-col items-center">
-                      <CurvedRpmArc rpm={rpm} accent={accentHex} />
-                      <div className="-mt-4 text-xs font-medium tabular-nums text-white/90">
-                        {Math.round(rpm).toLocaleString()}{' '}
-                        <span className="text-white/55 text-[11px]">RPM</span>
-                      </div>
-                    </div>
-
-                    <div className="ml-6 mb-0.5 flex items-center space-x-3 text-sm font-semibold tracking-widest">
-                      {(['P', 'R', 'N', gear > 0 ? gearLabel : 'D'] as string[]).map((g) => {
-                        const isCur = (g === 'P' && gear === 0) || (g.startsWith('D') && gear > 0);
-                        return (
-                          <span
-                            key={g}
-                            className={isCur ? 'font-bold' : 'text-white/40'}
-                            style={isCur ? { color: accentHex } : undefined}
-                          >
-                            {g}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
+              {/* TOP CORNERS (z-30): ALLION BADGE (LEFT) & DRIVE MODE PILL (RIGHT) */}
+              <div className="relative z-30 px-4 pt-3.5 flex items-center justify-between">
+                <div className="px-3 py-1 rounded-full bg-[#14171f]/80 border border-white/10 text-[10px] font-semibold tracking-[0.22em] text-white/70 uppercase">
+                  ALLION 240 • NZT240
                 </div>
 
-                <div className="flex items-center p-1 rounded-[14px] bg-[#1C1C1E]/90 border border-white/15">
+                <div className="flex items-center p-1 rounded-[13px] bg-[#1C1C1E]/90 border border-white/15">
                   {(['ECO', 'NORMAL', 'SPORT'] as DriveMode[]).map((m) => {
                     const active = driveMode === m;
                     return (
                       <button
                         key={m}
                         onClick={() => executeCommand(`${m} mode`)}
-                        className="px-4 py-1.5 rounded-[10px] text-xs font-semibold tracking-wide uppercase cursor-pointer transition-all"
+                        className="px-3 py-1 rounded-[9px] text-[11px] font-semibold tracking-wide uppercase cursor-pointer transition-all"
                         style={
                           active
                             ? { backgroundColor: accentHex, color: prefs.accent === 'WHITE' ? '#000' : '#FFF' }
@@ -451,10 +634,10 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* CENTER HERO: PLANTED TRANSPARENT ALLION 240 ON SHOWROOM CONCRETE FLOOR */}
-              <div className="relative z-10 flex-1 flex items-end justify-center pointer-events-none">
-                <div className="relative w-[96%] max-w-[740px] translate-y-6">
-                  {/* Layer 1: Wide Soft Showroom Ambient Shadow (-6deg to match 3/4 stance) */}
+              {/* LAYER 3 (z-20): PLANTED TRANSPARENT ALLION 240 IN FRONT OF THE PANORAMIC METER */}
+              <div className="relative z-20 flex-1 flex items-end justify-center pointer-events-none">
+                <div className="relative w-[92%] max-w-[700px] translate-y-6">
+                  {/* Layer 1: Wide Soft Showroom Ambient Shadow (-6deg) */}
                   <div
                     style={{
                       position: 'absolute',
@@ -468,7 +651,7 @@ export const Dashboard: React.FC = () => {
                         'radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.52) 50%, rgba(0,0,0,0) 78%)',
                     }}
                   />
-                  {/* Layer 2: Deep Tight Contact Shadow Directly Under Tires & Chassis */}
+                  {/* Layer 2: Tight Contact Shadow Under Tires */}
                   <div
                     style={{
                       position: 'absolute',
@@ -512,8 +695,8 @@ export const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* BOTTOM APPLE CONTROL PILLS */}
-              <div className="relative z-20 pb-3.5 px-4 flex items-center justify-center">
+              {/* BOTTOM APPLE CONTROL PILLS (z-30) */}
+              <div className="relative z-30 pb-3.5 px-4 flex items-center justify-center">
                 <div className="flex items-center space-x-2.5">
                   <button
                     onClick={toggleHeadlights}
@@ -556,7 +739,7 @@ export const Dashboard: React.FC = () => {
                     <input
                       type="range"
                       min={0}
-                      max={160}
+                      max={180}
                       value={targetSpeed}
                       onChange={(e) => setSpeed(Number(e.target.value))}
                       className="apple-slider w-20 mr-2"
@@ -572,7 +755,7 @@ export const Dashboard: React.FC = () => {
               </div>
             </section>
 
-            {/* ========== RIGHT SIDE (5 COLS): LIVE OFFLINE GPS MAP + APPLE MEDIA + HARDWARE TILES ========== */}
+            {/* ========== RIGHT SIDE (5 COLS): FIXED LIVE OFFLINE GPS MAP + APPLE MEDIA + TILES ========== */}
             <section className="col-span-5 h-full flex flex-col space-y-3.5 overflow-hidden">
               <LiveOfflineMap
                 speedLimit={speedLimit}
